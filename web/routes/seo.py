@@ -285,6 +285,124 @@ def sitemap_clues_legacy():
     return sitemap_clues_paged(1)
 
 
+# --- GOOGLE-ONLY "GONE" SITEMAP (user decision 2026-11-29) ---------------------------
+# The ~553k archive clue pages answer 410 since 2026-11-06 (web/serving.py
+# ARCHIVE_PAGES_ENABLED = False), but Google only learns that when it re-fetches each
+# URL, and nginx 11-15..11-29 showed Googlebot fetching 10 of them in a fortnight. A
+# sitemap listing them makes Google schedule the re-fetches, see the 410, and drop them.
+#
+# 🛑 BING MUST NEVER SEE THIS. Bing distrusts sitemaps full of non-200 URLs and could
+# start ignoring our real ones, which is how it finds new puzzle pages. So these
+# files are reachable ONLY by submitting /sitemap-gone.xml in Google Search Console:
+#   * NOT in robots.txt, NOT in the /sitemap.xml index, NOT linked from any page;
+#   * IndexNow builds its URL lists from served data, never from sitemaps;
+#   * the deploy warm-up only walks /sitemap.xml, so it never fetches these;
+#   * never submit it in Bing Webmaster Tools.
+# The route is the ONLY place the "gone" rule lives. Remove both routes once GSC shows
+# the archive pages dropped.
+#
+# The set: every clue the archive pages used to serve (ARCHIVE_SOURCES, clue text and
+# answer present) that has NO pass/invalid solve. Every one of those answers 410. Clues
+# with a pass/invalid row are left out even when their card cannot render — they might
+# answer 200, and this file must list only pages that are gone.
+GONE_PAGE_SIZE = 50000
+
+
+def _gone_where():
+    from web.serving import ARCHIVE_SOURCES
+    placeholders = ",".join("?" for _ in ARCHIVE_SOURCES)
+    sql = (f"""FROM clues c
+           WHERE c.source IN ({placeholders})
+             AND TRIM(COALESCE(c.clue_text, '')) != ''
+             AND TRIM(COALESCE(c.answer, '')) != ''
+             AND NOT EXISTS (SELECT 1 FROM wfw_solve w WHERE w.clue_id = c.id
+                             AND w.status IN ('pass', 'invalid'))""")
+    return sql, tuple(ARCHIVE_SOURCES)
+
+
+def _gone_enabled():
+    """The gone sitemap exists only while the archive pages are withdrawn. If they are
+    ever re-enabled (ARCHIVE_PAGES_ENABLED = True) they answer 200 again, so listing them
+    as gone would be false — the files then 404."""
+    from web.serving import ARCHIVE_PAGES_ENABLED
+    return not ARCHIVE_PAGES_ENABLED
+
+
+def _gone_page_count():
+    sql, args = _gone_where()
+    n = get_db().execute("SELECT COUNT(*) AS n " + sql, args).fetchone()["n"] or 0
+    return max(1, (n + GONE_PAGE_SIZE - 1) // GONE_PAGE_SIZE)
+
+
+@bp.route("/sitemap-gone.xml")
+def sitemap_gone_index():
+    """Index of the gone sitemaps — the ONE URL to submit, in Google Search Console only."""
+    if not _gone_enabled():
+        abort(404)
+    xml = ['<?xml version="1.0" encoding="UTF-8"?>']
+    xml.append('<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">')
+    for page in range(1, _gone_page_count() + 1):
+        xml.append("  <sitemap>")
+        xml.append(f"    <loc>{CANONICAL_HOST}/sitemap-gone-{page}.xml</loc>")
+        xml.append("  </sitemap>")
+    xml.append("</sitemapindex>")
+    return Response("\n".join(xml), mimetype="application/xml")
+
+
+@bp.route("/sitemap-gone-<int:page>.xml")
+def sitemap_gone_page(page):
+    """One page of archive clue URLs that answer 410. lastmod = the day they were
+    withdrawn (2026-11-06), which tells Google they changed after its last visit."""
+    if not _gone_enabled() or page < 1 or page > _gone_page_count():
+        abort(404)
+    # Shared disk cache (same /tmp dir as the clue sitemaps, own file names): a cold build
+    # is 2-6s locally, and a slow sitemap fetch is what gave GSC "Couldn't fetch" in Aug.
+    # The set only shrinks as clues get solved, so a day-old copy is near enough.
+    path = os.path.join(_SITEMAP_CACHE_DIR, "gone-%d.xml" % page)
+    try:
+        if time.time() - os.path.getmtime(path) < 86400:
+            with open(path, "r", encoding="utf-8") as fh:
+                return Response(fh.read(), mimetype="application/xml")
+    except OSError:
+        pass
+    xml = _build_gone_page(page)
+    os.makedirs(_SITEMAP_CACHE_DIR, exist_ok=True)
+    tmp = "%s.tmp.%d" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(xml)
+    os.replace(tmp, path)
+    return Response(xml, mimetype="application/xml")
+
+
+def _build_gone_page(page):
+    from web.routes.clue import generate_clue_slug
+    sql, args = _gone_where()
+    db = get_db()
+    # Page by id RANGE, not OFFSET: OFFSET re-scans every earlier row (page 9 took 18s,
+    # long enough for Google's sitemap fetcher to give up). One cheap id-only pass finds
+    # the page's first and last id; the row query then reads just that range.
+    ids = [r[0] for r in db.execute("SELECT c.id " + sql + " ORDER BY c.id", args)]
+    chunk = ids[(page - 1) * GONE_PAGE_SIZE: page * GONE_PAGE_SIZE]
+    if not chunk:
+        abort(404)
+    rows = db.execute(
+        "SELECT c.id, c.clue_text " + sql + " AND c.id BETWEEN ? AND ? ORDER BY c.id",
+        (*args, chunk[0], chunk[-1]),
+    ).fetchall()
+    xml = ['<?xml version="1.0" encoding="UTF-8"?>']
+    xml.append('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">')
+    for row in rows:
+        slug = generate_clue_slug(row["clue_text"], clue_id=row["id"])
+        if not slug:
+            continue
+        xml.append("  <url>")
+        xml.append(f"    <loc>{CANONICAL_HOST}/clue/{slug}</loc>")
+        xml.append("    <lastmod>2026-11-06</lastmod>")
+        xml.append("  </url>")
+    xml.append("</urlset>")
+    return "\n".join(xml)
+
+
 @bp.route("/sitemap-puzzles.xml")
 def sitemap_puzzles():
     """Puzzle-level sitemap for 'DT 31180' style searches.
