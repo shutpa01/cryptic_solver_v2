@@ -293,9 +293,8 @@ def render():
             label = (f"{ga4_label} engaged sessions"
                      if column == "engaged_sessions" else ga4_label)
             frames.append(_run_rate(ga4, column, window, label))
-        if column == "engaged_sessions" and "active_users" in ga4.columns:
-            frames.append(_run_rate(ga4, "active_users", window,
-                                    BOT_SHADOW_LABEL))
+        # The grey dashed all-users (incl. bots) shadow line was removed at the
+        # user's request, 2026-11-28.
     if logs is not None:
         column = next((k for k, v in LOG_METRICS.items() if v == metric), None)
         if column and column in logs.columns:
@@ -338,10 +337,7 @@ def render():
         "(today is a partial day and would show a false dip); the numbers "
         "above and the table still include today."
         + (" Engaged sessions = sessions of 10s+, 2+ pages, or a key event; "
-           "bots that land and leave score zero. The grey dashed line is GA4 "
-           "active users including them. Sessions and users are different "
-           "units (one person can visit twice), so the gap is only a rough "
-           "guide to the bot share."
+           "bots that land and leave score zero."
            if metric == "Engaged sessions" else "")
     )
 
