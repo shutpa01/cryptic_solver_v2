@@ -70,7 +70,9 @@ LOG_DIR = ROOT / "logs"
 
 # Scrape every night: all five (the corpus). Cascade + prefill: SERVING papers
 # only (the publish-first stock) — see scripts/nightly_cascade.py.
-SCRAPE_SOURCES = ["telegraph", "dailymail", "times", "guardian", "independent"]
+# Independent dropped 2026-11-30 (user): its digital edition has carried no
+# crosswords since 2026-11-01, and it is not a served paper.
+SCRAPE_SOURCES = ["telegraph", "dailymail", "times", "guardian"]
 
 
 # The per-puzzle chains run in parallel threads; each writes its output as one
@@ -517,6 +519,36 @@ def run_publish(target_date, steps, dry_run):
     steps.append(("Step 8 IndexNow", ok, "" if ok else last))
     ok, last = _run_logged("IndexNow evergreen", [PYTHON_V2, notify, "--evergreen"], 180)
     steps.append(("Step 8 IndexNow evergreen", ok, "" if ok else last))
+    run_youtube(target_date, steps)
+
+
+def run_youtube(target_date, steps):
+    """Step 9 (user, 2026-11-30): upload the day's main YouTube videos overnight — the
+    dashboard's "Upload YouTube videos" job, public; never the Short or the reel (those
+    are other scripts). youtube_upload.py's own sweep decides what is filmable: only
+    FULLY served puzzles published today, never one already in the ledger, so the
+    02:30 catch-up re-running this is a no-op for anything done.
+
+    HELD: a puzzle with a clue on the please-check list. The site can be corrected the
+    next morning; a published video must be deleted and re-uploaded. The user films
+    those from the dashboard after looking."""
+    log("")
+    log("Step 9: YouTube main videos (public; please-check puzzles held)...")
+    if target_date != date.today().isoformat():
+        # youtube_upload films TODAY's puzzles only (its age guard). A catch-up for
+        # another date must not film today's instead.
+        log(f"  skipped: run is for {target_date}, not today ({date.today()}).")
+        return
+    from core import please_check
+    held = sorted(please_check.held_puzzles(target_date))
+    if held:
+        log("  held: " + ", ".join(f"{s} {p}" for s, p in held))
+    cmd = [PYTHON_V2, "-u", str(ROOT / "scripts" / "youtube_upload.py"),
+           "--privacy", "public", "--sources", "telegraph,times,guardian"]
+    if held:
+        cmd += ["--hold", ",".join(f"{s}:{p}" for s, p in held)]
+    ok, last = _run_logged("YouTube", cmd, 5400)
+    steps.append(("Step 9 YouTube", ok, "" if ok else last))
 
 
 def run_cascade_puzzle(source, pnum):
@@ -605,6 +637,14 @@ def _summary(target_date, steps):
         if not ok:
             problems.append(f"{name} failed")
 
+    # PLEASE CHECK (user, 2026-11-30): published overnight, but the night's judgement
+    # could be wrong — overnight cryptic definitions, readings the pass review
+    # corrected, anything the prefill flagged. Written by core.please_check.
+    from core import please_check
+    check = please_check.for_date(target_date)
+    kind_label = {"cryptic_definition": "cryptic definition",
+                  "review_corrected": "corrected by review", "unsure": "prefill unsure"}
+
     label = day.strftime("%a %d %b")
     if problems:
         subject = f"Nightly {label}: PROBLEM - " + "; ".join(problems)
@@ -612,11 +652,22 @@ def _summary(target_date, steps):
             subject = subject[:177] + "..."
     else:
         subject = f"Nightly {label}: ALL {expected} PUZZLES OK"
+    if check:
+        subject += f" - {len(check)} to check"
 
     body = [f"Nightly run for {target_date}, finished "
             f"{uk_now().strftime('%H:%M')} UK time.", ""]
     if problems:
         body += ["PROBLEMS", "-" * 40] + [f"  {p}" for p in problems] + [""]
+    if check:
+        body += ["PLEASE CHECK (published - the night could be wrong; "
+                 "these puzzles' videos are held)", "-" * 40]
+        for cid, e in check:
+            body.append(f"  {e['source'].title()} {e['puzzle_number']} {e['clue']} "
+                        f"{e['answer']} - {kind_label.get(e['kind'], e['kind'])}")
+            if e.get("note"):
+                body.append(f"      {e['note']}")
+        body.append("")
     body += ["EXPECTED PUZZLES", "-" * 40]
     body += [f"  [{'+' if s == 'OK' else 'X'}] {lab:28} {d}" for lab, s, d in recon]
     body += [f"  {found}/{expected} captured", "", "SERVING PUZZLES", "-" * 40]

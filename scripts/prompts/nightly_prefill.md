@@ -103,9 +103,20 @@ confident is the setter's.
   (user-reported 2026-08-19: all four of that night's hidden clues, e.g. TELEGRAPH
   31322 29a ENTENTE rendered "BETWEEN −BETWE + TEN + TEAMS −AMS", and TIMES 29625
   20a DRAWN rendered "RED −RE + RAW + NOW −OW", with the hidden run unlit).
-- A whole-clue CRYPTIC DEFINITION is not an /hs assignment job: leave it blank
-  and list it in the report — the user files it with the "Cryptic definition"
-  button on /hs (route /hscd, built 2026-07-10).
+- A whole-clue CRYPTIC DEFINITION is not an /hs assignment job — FILE IT with
+  `core.auto_cd.file_pending_cd(clue_id, reason)` (user, 2026-11-30), not
+  `file_pending_prefill`. `reason` = one plain sentence naming the double
+  reading that makes the whole clue define the answer (it goes in the user's
+  email). It files PENDING only; the nightly passes it later only if prose is
+  drafted for it, and it is always put on the user's please-check list.
+  🛑 CD IS THE LAST RESORT, NEVER THE ESCAPE HATCH: a CD has no letters to
+  rebuild, so nothing mechanical catches a wrong one. Call it a CD only when you
+  have looked for wordplay (charade, container, anagram, hidden, reversal,
+  homophone, deletion, initial/final letters, &lit) and found none that
+  accounts for the letters. If there IS wordplay you cannot make pass the gate,
+  leave the clue blank and report it — do not file it as a CD. An &lit is NOT a
+  CD (it has wordplay): leave an &lit blank and report it, as before.
+  Check the return: `ok: False` = the clue stays blank; say why in the report.
 - A SPOONERISM: assign it as ONE piece — role 'spoonerism', value = the SOURCE
   PHRASE (the two clue-word synonyms joined, e.g. corporation->BELLY +
   trousers->JEANS = "BELLY JEANS"). That single piece claims the answer tiles it
@@ -124,7 +135,11 @@ confident is the setter's.
 
 ## Hard rules
 - Writes allowed: ONLY via `core.prefill_commit.file_pending_prefill` (which
-  writes wfw_hs_assignments + the pending wfw_solve/wfw_piece/wfw_link rows).
+  writes wfw_hs_assignments + the pending wfw_solve/wfw_piece/wfw_link rows),
+  `core.auto_cd.file_pending_cd` (cryptic definitions, above), and
+  `core.please_check.add(clue_id, "unsure", note)` — call that for any reading
+  you FILED but are genuinely unsure of, naming the doubt in one sentence; it
+  lists the clue in the user's email and holds that puzzle's video.
   Never call store.save_parse / set_status / set_frozen yourself; never write
   the reference DB, the catalog, or any engine code. A prefill parse is
   PENDING by construction — you never file a pass and never touch a verdict.

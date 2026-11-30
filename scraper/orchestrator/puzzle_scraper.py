@@ -89,9 +89,8 @@ EXPECTED_PUZZLES = [
     # Guardian — cryptic Mon-Fri, Everyman Sunday
     ('Guardian Cryptic',        'guardian',  21000, 32000, [0, 1, 2, 3, 4]),
     ('Observer Everyman',       'guardian',   4000,  5000, [6]),
-    # Independent — cryptic every day
-    ('Independent Cryptic',     'independent', 10000, 19999, [0, 1, 2, 3, 4, 5]),
-    ('Independent Sunday',      'independent',  1000,  1999, [6]),
+    # Independent — NOT expected since 2026-11-30 (user): the digital edition has
+    # carried no crosswords since 2026-11-01, so its absence is not a problem.
     # Daily Mail — cryptic weekdays only, paper puzzle numbers ~17k range
     ('Daily Mail Cryptic',      'dailymail', 15000, 20000, [0, 1, 2, 3, 4]),
 ]

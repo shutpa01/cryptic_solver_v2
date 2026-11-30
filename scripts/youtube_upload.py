@@ -494,7 +494,17 @@ def main():
     ap.add_argument("--backfill", action="store_true",
                     help="lift the age guard and take the oldest outstanding puzzle "
                          "too — deliberate archive work, watch the quota")
+    ap.add_argument("--hold", default="",
+                    help="source:pnum,... NOT to film this run, treated as if done. "
+                         "The nightly passes the puzzles on its please-check list: "
+                         "the site can be fixed next morning, an uploaded video "
+                         "cannot (user, 2026-11-30).")
     args = ap.parse_args()
+    args._hold = set()
+    for item in (args.hold or "").split(","):
+        src, _, pn = item.strip().partition(":")
+        if src and pn:
+            args._hold.add((src.strip(), pn.strip()))
 
     if args.source is None and not args.puzzle:
         # Every source, one after another. Each failure is contained: a source
@@ -560,6 +570,13 @@ def run_one(args):
     # cannot, because a dry run records nothing. Without it a dry sweep would
     # name the same puzzle until the cap.
     done = already_done(conn) | getattr(args, "_skip", set())
+    held = {k for k in getattr(args, "_hold", set()) if k[0] == args.source}
+    for k in sorted(held - done):
+        print("%s %s HELD — on the please-check list; film it after the user's look."
+              % k)
+    done |= held
+    if hasattr(args, "_skip"):
+        args._skip |= held             # said once per source, not once per drain pass
 
     if args.puzzle:
         from web import create_app

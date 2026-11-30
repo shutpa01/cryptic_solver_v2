@@ -77,7 +77,7 @@ side is the leg side, and it is standard crossword currency. So are `books -> NT
 
 If you do not know a convention, that is not evidence against it. Leave it.
 
-## The only action available
+## The demotion
 
     from core.pass_review import demote_to_pending
     demote_to_pending(conn, clue_id, reason)
@@ -91,13 +91,47 @@ mistake is giving the user something extra to look at.
 the reason: "is -> PET: no sense of 'is' means a pet". A vague misgiving is not a
 reason. If you cannot write the sentence, leave the clue alone.
 
+## After a demotion: FILE THE CORRECTED READING (user, 2026-11-30)
+
+The user's words: "the review picks up precisely what is wrong ... So if that review
+can pick it up precisely, then why can't it just correct it?" So when you demote and
+you KNOW the right reading, file it — the same way the prefill files every reading:
+
+    from core.review_refile import refile_corrected
+    r = refile_corrected(clue_id, assignments, claim)   # /hs payload list
+    # claim = the failed claim, one line, e.g. "is -> PET: no sense of 'is' means a pet"
+
+Before your first filing, read `scripts/prompts/nightly_prefill.md` in full: the
+payload shape, the prefill-discipline rules and "Recording what happens to a piece"
+all apply to you exactly as to the prefill. `refile_corrected` refuses any clue that
+is not a demoted engine pass from today, then runs the user's own commit gate and
+files PENDING only (solved_by 'prefill'); the nightly confirms it later only if prose
+is drafted for it. CHECK THE RETURN — `ok: False` means the clue stays demoted for the
+user; say so in your report.
+
+If the correct reading is a whole-clue cryptic definition, use
+`core.review_refile.refile_as_cd(clue_id, reason, claim)` instead (CD rules in the
+prefill prompt — a CD is the last resort, never the escape hatch).
+
+Both put the clue on the user's please-check list, filed or refused. A demotion you
+do NOT re-file goes on it too:
+
+    from core import please_check
+    please_check.add(clue_id, "review_corrected", "<the failed claim> -> NOT re-filed: <why>")
+
+That list is in the user's morning email and holds the puzzle's video until they
+have looked. If you are not sure of the corrected reading, demote and do NOT file.
+
 ## Hard rules
 
-- `demote_to_pending` is your ONLY write. Never call `store.set_status`,
+- `demote_to_pending`, `refile_corrected`, `refile_as_cd` and `please_check.add` are
+  your ONLY writes. Never call `file_pending_prefill` or `file_pending_cd` directly —
+  they do not check that the clue was demoted, and would take a live pass off the site.
+  Never call `store.set_status`,
   `store.save_parse` or `set_frozen`. Never write the reference DB — not to delete
   the row that caused a bad pass, however obvious it is. Report it; the user decides.
 - Never promote anything. There is no path from fail or pending to pass, and you
-  must not build one.
+  must not build one. (A filing is PENDING; the nightly's Step 7 decides later.)
 - Working scripts go in a temp directory or `logs/`, never the repo root.
 - No server restarts. No re-running clues for score.
 - Finish by writing `logs/pass_review_YYYY-MM-DD.md`: how many passes read, how many

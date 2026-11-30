@@ -119,6 +119,28 @@ def main():
                 refused.append("%s — %s" % (tag, msg))
                 log("  NOT confirmed %s — %s" % (tag, msg))
 
+        elif status == "pending" and by == "cd":
+            # An overnight CRYPTIC DEFINITION (core.auto_cd, user 2026-11-30). Its
+            # evidence is the prose: the model had to explain the clue as a CD. With a
+            # draft -> what the /hscd click does; without one -> left for the user.
+            # Either way it is already on the please-check list.
+            if not drafted:
+                left.append("%s — pending CD, %s" % (
+                    tag, "prose refused" if prose_refused else "no prose"))
+                continue
+            if args.dry_run:
+                log("  would pass cryptic definition + approve prose: %s" % tag)
+                continue
+            from core import auto_cd
+            ok, msg = auto_cd.promote_cd(cid)
+            if ok:
+                prose_store.set_approved(cid, True)
+                confirmed += 1
+                log("  CONFIRMED %s — %s" % (tag, msg))
+            else:
+                refused.append("%s — %s" % (tag, msg))
+                log("  NOT confirmed %s — %s" % (tag, msg))
+
         elif status == "pass" and by not in ("manual", "prefill"):
             if drafted and not approved:
                 if args.dry_run:
