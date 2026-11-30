@@ -384,15 +384,17 @@ def description_for(cap_dir, source, puzzle, title):
     chapters = (cap_dir / "chapters.txt").read_text(encoding="utf-8").rstrip("\n")
     # Same reference as the title, so the abbreviation form is in the description
     # too — where Google reads it, unlike the keywords tag.
+    # The SITE is named in the first line and linked in the second (user
+    # 2026-11-30): the search snippet and the collapsed description show only
+    # the opening, and the video must read as a door to the website, not as a
+    # stand-alone YouTube channel.
     head = [
-        "%s: every clue explained — the definition, the wordplay broken into "
-        "pieces, and how those pieces build the answer."
+        "%s: every clue explained on justcordelia.com — the definition, the "
+        "wordplay broken into pieces, and how those pieces build the answer."
         % puzzle_reference(source, puzzle),
+        "Read every explanation on the website: %s" % puzzle_url(source, puzzle),
         "",
         "Published %s." % puzzle["pub"],
-        "",
-        # Above the "…more" fold, so a viewer sees it without expanding.
-        "All the answers, explained: %s" % puzzle_url(source, puzzle),
         "",
         "Every clue explained, plus a pattern finder, anagram solver and thesaurus:"
         " %s" % SITE,
