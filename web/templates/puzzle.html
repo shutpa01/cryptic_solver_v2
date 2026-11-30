@@ -269,6 +269,7 @@
                 class="text-xs px-2.5 py-1 rounded border font-medium cursor-pointer
                     {% if s.type == 'definition' %}border-green-300 text-green-700 hover:bg-green-50
                     {% elif s.type == 'wordplay_type' %}border-amber-300 text-amber-700 hover:bg-amber-50
+                    {% elif s.type == 'elements' %}border-purple-300 text-purple-700 hover:bg-purple-50
                     {% elif s.type == 'explanation' %}border-gray-300 text-gray-600 hover:bg-gray-50
                     {% elif s.type == 'answer' %}border-indigo-300 text-indigo-700 hover:bg-indigo-50
                     {% endif %}">
@@ -954,7 +955,7 @@ document.body.addEventListener('htmx:afterSwap', function(e) {
         _tutHintShown = true;
         setTimeout(function() {
             _tutStep++;
-            _tutTip('Those hints are on <strong>every single clue</strong> on the site &mdash; definition, wordplay type, full explanation, answer. As much or as little as you need. You\'re never on your own.');
+            _tutTip('Those hints are on <strong>every single clue</strong> on the site &mdash; the wordplay type, a step-by-step hint for every word in the clue, the full explanation, the answer. As much or as little as you need. You\'re never on your own.');
         }, 500);
     }
 });
@@ -981,7 +982,7 @@ _updateProgress = function() {
 // Browse mode tips
 var _puzzleBrowseTips = [
     {id: 'puzzle-click-words', text: 'Try clicking on any word in a clue. I\'ll tell you if it\'s an indicator, synonym, or abbreviation. Click adjacent words to look up phrases.'},
-    {id: 'puzzle-hint-buttons', text: 'See those buttons under each clue? You can reveal hints one at a time &mdash; definition, wordplay type, explanation, answer &mdash; in any order you like. No pressure.'},
+    {id: 'puzzle-hint-buttons', text: 'See those buttons under each clue? You can reveal hints one at a time &mdash; wordplay type, step by step, explanation, answer &mdash; in any order you like. <strong>Step by step</strong> takes the clue a piece at a time: what each part does, then what it gives. No pressure.'},
     {id: 'puzzle-similar', text: 'Click a clue number (the grey number on the left) to search 500,000 clues for similar wording. It\'s a great way to spot patterns.'},
     {id: 'puzzle-solve-mode', text: 'Fancy trying the puzzle yourself? Hit the <strong>Solve</strong> button (top right) and I\'ll give you an input box for every clue, plus all my tools.'}
 ];

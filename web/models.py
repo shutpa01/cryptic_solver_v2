@@ -597,8 +597,11 @@ def get_hint_steps(clue, tier=None, is_admin=False):
     """
     from web.wfw_read import has_wfw_pass
     if has_wfw_pass(clue["id"]):
-        return [{"step": 1, "label": "Definition", "type": "definition"},
-                {"step": 2, "label": "Wordplay type", "type": "wordplay_type"},
+        # 2026-11-30 (user): the Definition step is GONE — the definition is now one
+        # of the elements in "Step by step", which gives a hint for every element of
+        # the word-for-word breakdown (its job, then what it gives).
+        return [{"step": 1, "label": "Wordplay type", "type": "wordplay_type"},
+                {"step": 2, "label": "Step by step", "type": "elements"},
                 {"step": 3, "label": "Explanation", "type": "explanation"},
                 {"step": 4, "label": "Answer", "type": "answer"}]
 

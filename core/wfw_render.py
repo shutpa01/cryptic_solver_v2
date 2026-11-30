@@ -494,10 +494,18 @@ _IND_COLOUR = {"anagram": "#7c3aed", "container": "#0e7490", "reversal": "#b4530
 # sub-type; "middle" means different things for selection vs deletion, hence the per-type nesting.
 _SUBTYPE_DETAIL = {
     "selection": {"first": "first letter(s)", "last": "last letter(s)", "outer": "outer letters",
-                  "middle": "middle letter(s)", "alternate": "alternate letters"},
+                  "middle": "middle letter(s)", "alternate": "alternate letters",
+                  # 2026-11-30 (user: "make the indicators more user friendly") — the
+                  # sub-types below reached readers raw ("remove_outer").
+                  "remove_outer": "drop the outer letters", "remove_middle": "drop the middle letter(s)",
+                  "named": "the letters it names"},
     "deletion": {"head": "remove first letter", "tail": "remove last letter",
                  "ends": "remove outer letters", "middle": "remove middle letter",
-                 "empty": "remove inner letters", "general": "named letter(s)"},
+                 "empty": "remove inner letters", "general": "named letter(s)",
+                 "first": "remove first letter", "last": "remove last letter",
+                 "outer": "remove outer letters", "remove_first": "remove first letter",
+                 "remove_last": "remove last letter", "behead": "remove first letter",
+                 "curtail": "remove last letter", "heartless": "remove middle letter"},
     "letter_shift": {"last_front": "move last letter to front",
                      "first_end": "move first letter to end",
                      "move_left": "move letter left",
@@ -505,7 +513,10 @@ _SUBTYPE_DETAIL = {
                      "named": "the named letters change places",
                      "cycle": "cycle a block of letters end to end"},
     "charade_positional": {"after": "this piece goes after its neighbour",
-                           "before": "this piece goes before its neighbour"},
+                           "before": "this piece goes before its neighbour",
+                           "after_down": "this piece goes below its neighbour (down clue)",
+                           "before_down": "this piece goes above its neighbour (down clue)",
+                           "on": "this piece is placed on its neighbour"},
 }
 
 
@@ -513,8 +524,30 @@ def _indicator_label(note):
     """(pill label, extra detail) for an indicator annotation, from its note. Gives the
     PRECISE type — 'Container indicator', 'Reversal indicator', 'Deletion indicator' (+ the
     deletion sub-type as detail) — instead of a bare 'Indicator'."""
-    n = (note or "").lower()
-    if n.startswith("deletion:"):                  # "deletion: behead (drops the ...)"
+    import re as _re
+    note = (note or "").strip()
+    # 2026-11-30 (user: "make the indicators more user friendly"). Notes written
+    # in other shapes used to lose their meaning or fall through to a bare
+    # "Indicator". Normalise them to the "type/subtype indicator" shape the
+    # branches below already read; anything else is left exactly as it was.
+    note = _re.sub(r"\s*\(candidate\)$", "", note)            # "hidden indicator (candidate)"
+    _m = _re.match(r"^(?:(charade_)?positional) indicator \(([a-z_]+)\)$", note, _re.I)
+    if _m:                                                     # "positional indicator (after)"
+        note = "charade_positional/%s indicator" % _m.group(2)
+    _m = _re.match(r"^([a-z_ -]+?) indicator \(([a-z_]+)\)$", note, _re.I)
+    if _m:                                                     # "selection indicator (first)"
+        note = "%s/%s indicator" % (_m.group(1), _m.group(2))
+    # free-text bracket ("deletion indicator (removes last letter)") — kept as the detail
+    _m = _re.match(r"^(.+?) indicator \((.+)\)$", note, _re.I)
+    _paren = _m.group(2).strip() if _m else ""
+    if _m and _m.group(1).lower() in ("positional", "charade_positional"):
+        return "Positional indicator", _paren
+    if note.lower().startswith("definition by example"):
+        return "Definition by example", "the definition names an example of the answer"
+    if note.lower().startswith("surface indicator"):
+        return "Surface word", "only there so the clue reads naturally; gives no letters"
+    n = note.lower()
+    if n.startswith("deletion:"):                # "deletion: behead (drops the ...)"
         return "Deletion indicator", note.split(":", 1)[1].strip()
     if n.startswith("spoonerism:"):                # "spoonerism: BARRED HACK -> HARDBACK"
         return "Spoonerism indicator", note.split(":", 1)[1].strip()
@@ -548,7 +581,8 @@ def _indicator_label(note):
             # manual "type/subtype indicator" format (e.g. "selection/first", "deletion/head") —
             # SHOW the sub-type, friendly-mapped, so it is not a bare "Selection indicator".
             sub = n.split("/", 1)[1].replace("indicator", "").strip() if "/" in n else ""
-            return disp + " indicator", _SUBTYPE_DETAIL.get(t, {}).get(sub, sub)
+            return disp + " indicator", (_SUBTYPE_DETAIL.get(t, {}).get(sub, sub)
+                                         or _paren)
     # A note this function does not recognise USED TO BE DISCARDED, and the row
     # rendered as a bare "Indicator" — so a human-named type vanished from the
     # card with no sign it had ever been there (2026-09-02, "French Translation

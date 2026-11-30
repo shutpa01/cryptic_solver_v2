@@ -77,6 +77,17 @@ def reveal():
     from web.wfw_read import has_wfw_pass
     wfw = has_wfw_pass(clue_id)   # explanation steps offer the full-breakdown overlay
 
+    if show_all and wfw:
+        # 2026-11-30 (user): "Show all" on a clue with a word-for-word breakdown
+        # shows the normal WFW card — the exact card the clue page renders
+        # (web/serving.get_card), so the two can never disagree.
+        from web.serving import get_card, card_css
+        card = get_card(clue_id)
+        if card:
+            return render_template("partials/hint_step.html", revealed=[],
+                                   card=card, card_css=card_css(), token=token,
+                                   has_next=False, next_step=None, next_label=None)
+
     if show_all:
         # Reveal everything
         revealed = []
@@ -105,7 +116,12 @@ def reveal():
 
     # Return just this one step
     s = steps[step_num - 1]
-    content = get_hint_content(clue, s["type"])
+    if s["type"] == "elements":
+        # "Step by step": one hint per breakdown element (web/wfw_read.element_hints)
+        from web.wfw_read import element_hints
+        content = element_hints(clue_id, clue["enumeration"])
+    else:
+        content = get_hint_content(clue, s["type"])
     hint = {"label": s["label"], "type": s["type"], "content": content,
             "wfw": wfw and s["type"] == "explanation"}
     revealed = [hint]

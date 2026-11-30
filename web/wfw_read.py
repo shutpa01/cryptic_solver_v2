@@ -1417,13 +1417,15 @@ def load_breakdown(clue_id):
         fg, fill = ROLE_COLOURS["definition"]
         scored.append((_clue_pos(d.get("atom_ids")),
                        {"pill": "Definition", "fg": fg, "fill": fill,
-                        "detail": '"%s" → %s' % (d["text"], ans_up)}))
+                        "detail": '"%s" → %s' % (d["text"], ans_up),
+                        "words": d["text"], "kind": "definition"}))
     for s in parse["sources"]:
         pos = s.get("clue_pos", _UNPLACED)
         if s["mechanism"] == "definition":     # second definition of a DD
             fg, fill = ROLE_COLOURS["definition"]
             scored.append((pos, {"pill": "Definition", "fg": fg, "fill": fill,
-                                 "detail": '"%s" → %s' % (s["text"], ans_up)}))
+                                 "detail": '"%s" → %s' % (s["text"], ans_up),
+                                 "words": s["text"], "kind": "definition"}))
             continue
         fg, fill = source_colour(s["ord"])
         # The SAME anagram/reversal context the one-line summary passes (_segments):
@@ -1440,7 +1442,8 @@ def load_breakdown(clue_id):
                 detail = "%s→%s moved by the exchange" % (s["text"], (s["value"] or "").upper())
         row = {"pill": _MECH_LABEL.get(s["mechanism"],
                                        (s["mechanism"] or "Piece").title()),
-               "fg": fg, "fill": fill, "detail": detail or ""}
+               "fg": fg, "fill": fill, "detail": detail or "",
+               "words": s["text"], "kind": "source"}
         # For a letter-selection piece whose detail reads "fodder→VALUE", highlight
         # WHICH fodder letters were taken. Only the leading fodder is replaced; the
         # rest of the honest detail ("→DRS", " reversed", " less X") is escaped as-is.
@@ -1487,7 +1490,8 @@ def load_breakdown(clue_id):
         scored.append((_clue_pos(ind.get("atom_ids")),
                        {"pill": "Indicator", "fg": fg, "fill": fill,
                         "detail": '"%s"%s' % (ind["text"],
-                                              (" — " + _note) if _note else "")}))
+                                              (" — " + _note) if _note else ""),
+                        "words": ind["text"], "kind": "indicator", "note": _note}))
     for p in pieces:
         if p["role"] == "shifted":
             # "tense" → T moves. Letterless: the letter is already on the board inside
@@ -1498,7 +1502,8 @@ def load_breakdown(clue_id):
             scored.append((_clue_pos(p["atom_ids"]),
                            {"pill": "Letter moved", "fg": fg, "fill": fill,
                             "detail": '"%s"%s' % (p["text"],
-                                                  (" → " + _moved) if _moved else "")}))
+                                                  (" → " + _moved) if _moved else ""),
+                            "words": p["text"], "kind": "shifted", "note": _moved}))
     for p in pieces:
         if p["role"] in ("deletion", "deleted"):
             # The word that SUPPLIES removed letters ("good" → G). Letterless: the
@@ -1522,13 +1527,15 @@ def load_breakdown(clue_id):
             scored.append((_clue_pos(p["atom_ids"]),
                            {"pill": "Deleted", "fg": fg, "fill": fill,
                             "detail": '"%s"%s' % (p["text"],
-                                                  (" → " + _gone) if _gone else "")}))
+                                                  (" → " + _gone) if _gone else ""),
+                            "words": p["text"], "kind": "deletion", "note": _gone}))
     for p in pieces:
         if p["role"] == "link":
             fg, fill = ROLE_COLOURS["link"]
             scored.append((_clue_pos(p["atom_ids"]),
                            {"pill": "Link", "fg": fg, "fill": fill,
-                            "detail": '"%s"' % p["text"]}))
+                            "detail": '"%s"' % p["text"],
+                            "words": p["text"], "kind": "link"}))
     rows = [r for _, r in sorted(scored, key=lambda x: x[0])]
 
     n_src = max([s["ord"] for s in parse["sources"]], default=-1) + 1
@@ -1541,3 +1548,82 @@ def load_breakdown(clue_id):
         "src_fg": {i: source_colour(i)[0] for i in range(n_src)},
         "src_fill": {i: source_colour(i)[1] for i in range(n_src)},
     }
+
+
+# What each kind of indicator asks the solver to DO — the learner's version
+# (user 2026-11-30: "make the indicators more user friendly"). Keyed on the first
+# word of the card's own label (core/wfw_render._indicator_label), so the hint
+# names the indicator exactly as the card does and then says what to do.
+_INDICATOR_DO = {
+    "anagram": "mix up the letters of the part it points to",
+    "container": "put one part inside another",
+    "reversal": "write the part it points to backwards",
+    "deletion": "take letters away",
+    "hidden": "the answer is hidden in the letters of the clue",
+    "homophone": "the answer sounds like a word the clue gives you",
+    "acrostic": "take the first letters of a run of words",
+    "palindrome": "the answer reads the same backwards",
+    "spoonerism": "swap the opening sounds of two words",
+    "selection": "use only some of a word's letters",
+    "substitution": "swap one letter for another",
+    "alternation": "take every other letter",
+    "positional": "it tells you which order the parts go in",
+    "letter-shift": "a letter moves to a new place",
+    "charade": "put the parts side by side",
+    "repetition": "use a part twice",
+}
+
+
+def _indicator_hint(note):
+    """'Anagram indicator — mix up the letters of the part it points to'."""
+    from core.wfw_render import _indicator_label
+    label, detail = _indicator_label(note or "")
+    kind = label.split()[0].lower() if label else ""
+    if detail:
+        if kind == "selection" and not detail.startswith("drop"):
+            detail = ("take " + detail) if detail.startswith("the ") else ("take the " + detail)
+        elif kind == "deletion" and detail.startswith("named"):
+            detail = "remove the " + detail
+        return "%s — %s" % (label, detail)
+    do = _INDICATOR_DO.get(kind)
+    if do:
+        return "%s — %s" % (label, do)
+    return label or "Tells you what to do with another part of the clue"
+
+
+def element_hints(clue_id, enumeration=None):
+    """The "Step by step" hint (user, 2026-11-30): one hint per element of the
+    word-for-word breakdown, in clue order. Each element is revealed in two
+    clicks on the puzzle page — first its JOB (role), then what it GIVES.
+
+    Built from load_breakdown's rows, so it can never disagree with the
+    breakdown. A definition's "gives" never names the answer — the Answer
+    button stays the last step. Returns [] when the clue has no breakdown.
+
+    [{words, role, fg, fill, gives, gives_html}]  (gives_html: already-escaped
+    markup from the breakdown's letter-selection highlight, or None)
+    """
+    b = load_breakdown(clue_id)
+    if b is None:
+        return []
+    out = []
+    for r in b["rows"]:
+        kind = r.get("kind")
+        words = r.get("words") or ""
+        gives, gives_html = r.get("detail") or "", None
+        if kind == "definition":
+            gives = ("Defines the answer (%s)" % enumeration) if enumeration \
+                else "Defines the answer"
+        elif kind == "indicator":
+            gives = _indicator_hint(r.get("note"))
+        elif kind == "link":
+            gives = "A link word — it joins definition and wordplay and gives no letters"
+        elif kind == "deletion":
+            gives = ("Removes %s" % r["note"]) if r.get("note") else "Says which letters to remove"
+        elif kind == "shifted":
+            gives = ("%s moves" % r["note"]) if r.get("note") else "A letter moves"
+        elif kind == "source":
+            gives_html = r.get("detail_html")
+        out.append({"words": words, "role": r["pill"], "fg": r["fg"],
+                    "fill": r["fill"], "gives": gives, "gives_html": gives_html})
+    return out
