@@ -124,6 +124,9 @@ def reveal():
         content = get_hint_content(clue, s["type"])
     hint = {"label": s["label"], "type": s["type"], "content": content,
             "wfw": wfw and s["type"] == "explanation"}
+    if s["type"] == "elements":
+        # the clue type is Step by step's first row (user 2026-11-30)
+        hint["clue_type"] = get_hint_content(clue, "wordplay_type")
     revealed = [hint]
 
     return render_template(

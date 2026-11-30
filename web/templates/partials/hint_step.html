@@ -24,6 +24,17 @@
     {% if hint.type == 'elements' %}
     <div class="rounded px-3 py-2 text-sm bg-white border border-purple-200">
         <div class="font-medium text-gray-600 mb-1.5">{{ hint.label }}:</div>
+        {% if hint.clue_type %}
+        {# The clue type opens Step by step — it replaced the separate
+           "Wordplay type" button (user 2026-11-30). #}
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1.5">
+            <span class="font-semibold text-gray-800">Clue type</span>
+            <button type="button"
+                    onclick="this.nextElementSibling.classList.remove('hidden');this.remove()"
+                    class="text-xs px-2 py-0.5 rounded border border-gray-300 text-gray-600 hover:bg-gray-50 cursor-pointer">What kind of clue is it?</button>
+            <span class="hidden text-xs font-semibold px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800">{{ hint.clue_type | wordplay_label }}</span>
+        </div>
+        {% endif %}
         {% if hint.content %}
         <ol class="space-y-1.5">
             {% for e in hint.content %}

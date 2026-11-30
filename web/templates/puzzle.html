@@ -955,7 +955,7 @@ document.body.addEventListener('htmx:afterSwap', function(e) {
         _tutHintShown = true;
         setTimeout(function() {
             _tutStep++;
-            _tutTip('Those hints are on <strong>every single clue</strong> on the site &mdash; the wordplay type, a step-by-step hint for every word in the clue, the full explanation, the answer. As much or as little as you need. You\'re never on your own.');
+            _tutTip('Those hints are on <strong>every single clue</strong> on the site &mdash; a step-by-step hint for the clue type and every word in the clue, the full explanation, the answer. As much or as little as you need. You\'re never on your own.');
         }, 500);
     }
 });
@@ -982,7 +982,7 @@ _updateProgress = function() {
 // Browse mode tips
 var _puzzleBrowseTips = [
     {id: 'puzzle-click-words', text: 'Try clicking on any word in a clue. I\'ll tell you if it\'s an indicator, synonym, or abbreviation. Click adjacent words to look up phrases.'},
-    {id: 'puzzle-hint-buttons', text: 'See those buttons under each clue? You can reveal hints one at a time &mdash; wordplay type, step by step, explanation, answer &mdash; in any order you like. <strong>Step by step</strong> takes the clue a piece at a time: what each part does, then what it gives. No pressure.'},
+    {id: 'puzzle-hint-buttons', text: 'See those buttons under each clue? You can reveal hints one at a time &mdash; step by step, explanation, answer &mdash; in any order you like. <strong>Step by step</strong> takes the clue a piece at a time: what kind of clue it is, then what each part does and what it gives. No pressure.'},
     {id: 'puzzle-similar', text: 'Click a clue number (the grey number on the left) to search 500,000 clues for similar wording. It\'s a great way to spot patterns.'},
     {id: 'puzzle-solve-mode', text: 'Fancy trying the puzzle yourself? Hit the <strong>Solve</strong> button (top right) and I\'ll give you an input box for every clue, plus all my tools.'}
 ];
