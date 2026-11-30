@@ -85,6 +85,33 @@
     </div>
 </section>
 
+{# THIS WEEK'S PRIZE PUZZLES (user, 2026-11-30) — server-rendered text, so Google's
+   copy of the home page carries the puzzles people work on all week. Built in
+   web/routes/browse._this_weeks_prizes: fully served weekend puzzles, last 7 days. #}
+{% if prizes %}
+<section class="pb-8">
+    <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4 text-center">This week's prize puzzles</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {% for p in prizes %}
+        <div class="bg-white rounded-lg border border-gray-100 px-4 py-3 hover:border-indigo-300 hover:shadow-sm transition">
+            <a href="{{ p.url }}" class="block mb-1.5">
+                <span class="text-sm font-semibold text-indigo-600 hover:text-indigo-800">{{ p.name }}</span>
+                <span class="text-xs text-gray-400 ml-1">{{ p.date }}</span>
+            </a>
+            <ul class="space-y-1">
+                {% for c in p.clues %}
+                <li class="text-sm leading-snug">
+                    <a href="{{ c.url }}" class="text-gray-600 hover:text-indigo-600"><span class="text-xs text-gray-400 mr-1">{{ c.ref }}</span>{{ c.text }}{% if c.enum %} ({{ c.enum }}){% endif %}</a>
+                </li>
+                {% endfor %}
+            </ul>
+            <a href="{{ p.url }}" class="inline-block mt-2 text-xs text-indigo-500 hover:text-indigo-700">Every clue explained &rarr;</a>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
 <!-- Continue solving — populated from localStorage -->
 <section id="continue-solving" class="pb-6 hidden">
     <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3 text-center">Continue solving</h2>

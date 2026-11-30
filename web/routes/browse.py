@@ -33,10 +33,76 @@ def _public_sources():
     return [s for s in BROWSE_SOURCES if (s[0], s[1]) in SERVED_BROWSE]
 
 
+_PRIZE_CACHE = {}          # {date_iso: (built_at, [cards])}, per worker process
+_PRIZE_TTL = 600           # seconds
+
+
+def _this_weeks_prizes():
+    """THIS WEEK'S PRIZE PUZZLES for the home page (user, 2026-11-30).
+
+    The home page is the only page Google indexes, and Googlebot fetches it every
+    1-4 days (nginx, 16-30 Nov). A day-old puzzle has almost no market, but a prize
+    puzzle is worked on all week — so these are the one thing whose demand outlasts
+    Google's lag. The prize puzzles are the weekend ones whose grids the nightly fills
+    (scripts/fill_prize_grids.py): Saturday = Telegraph Prize Cryptic + Times; Sunday
+    = Telegraph Prize Cryptic, Prize Toughie, Sunday Times, Everyman. So: every
+    FULLY served (puzzle_is_served — never a 410/503 link) Saturday or Sunday puzzle
+    from the last 7 days, newest first, with its first three clues as plain text.
+    The Guardian's Saturday prize is not served (classify_puzzle returns None)."""
+    import time
+    from datetime import date, timedelta
+    today = date.today()
+    hit = _PRIZE_CACHE.get(today.isoformat())
+    if hit and time.time() - hit[0] < _PRIZE_TTL:
+        return hit[1]
+
+    from web.serving import SERVED_SOURCES, puzzle_is_served
+    from web.routes.clue import generate_clue_slug
+    db = get_db()
+    since = (today - timedelta(days=6)).isoformat()
+    ph = ",".join("?" for _ in SERVED_SOURCES)
+    rows = db.execute(
+        "SELECT source, puzzle_number, MAX(publication_date) AS pub FROM clues "
+        "WHERE source IN (%s) AND publication_date BETWEEN ? AND ? "
+        "GROUP BY source, puzzle_number ORDER BY pub DESC, source" % ph,
+        (*SERVED_SOURCES, since, today.isoformat())).fetchall()
+    cards = []
+    for r in rows:
+        pub = date.fromisoformat(r["pub"][:10])
+        if pub.weekday() not in (5, 6):                     # Saturday, Sunday
+            continue
+        slug, label = classify_puzzle(r["source"], r["puzzle_number"], r["pub"])
+        if not slug or not puzzle_is_served(r["source"], r["puzzle_number"]):
+            continue
+        clues = db.execute(
+            "SELECT id, clue_text, enumeration, clue_number, direction FROM clues "
+            "WHERE source = ? AND puzzle_number = ? AND clue_text NOT LIKE 'See %' "
+            "ORDER BY CASE WHEN direction = 'across' THEN 0 ELSE 1 END, "
+            "CAST(clue_number AS INTEGER) LIMIT 3",
+            (r["source"], str(r["puzzle_number"]))).fetchall()
+        cards.append({
+            "name": "%s %s %s" % (_source_name(r["source"]), label, r["puzzle_number"]),
+            "date": "%s %d %s" % (pub.strftime("%a"), pub.day, pub.strftime("%b")),
+            "url": "/%s/%s/%s" % (r["source"], slug, r["puzzle_number"]),
+            "clues": [{"text": c["clue_text"], "enum": c["enumeration"] or "",
+                       "ref": "%s%s" % (c["clue_number"], (c["direction"] or "")[:1]),
+                       "url": "/clue/" + generate_clue_slug(c["clue_text"],
+                                                            clue_id=c["id"])}
+                      for c in clues],
+        })
+    _PRIZE_CACHE.clear()
+    _PRIZE_CACHE[today.isoformat()] = (time.time(), cards)
+    return cards
+
+
 @bp.route("/")
 def home():
     """Home page — browse by source and type."""
-    return render_template("home.html", sources=_public_sources())
+    try:
+        prizes = _this_weeks_prizes()
+    except Exception:
+        prizes = []                # the home page must never fail over this block
+    return render_template("home.html", sources=_public_sources(), prizes=prizes)
 
 
 @bp.route("/puzzles")
