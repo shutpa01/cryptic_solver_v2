@@ -473,6 +473,13 @@ window.PUZZLE_CONFIG = {
     25% { transform: translateX(-4px); }
     75% { transform: translateX(4px); }
 }
+/* Touch screens: a tapped clue word keeps :hover until something else is tapped,
+   so the hover tint (indigo-100, almost the selected indigo-200) made a cleared
+   word still look selected — "very difficult to unlock" (user, Android, 2026-12-02).
+   No hover tint where there is no real hover; the selected tint is untouched. */
+@media (hover: none) {
+    .clue-word:not(.bg-indigo-200):hover { background-color: transparent; }
+}
 </style>
 {% endblock %}
 
