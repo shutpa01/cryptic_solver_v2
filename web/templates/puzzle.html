@@ -89,6 +89,13 @@
         <span id="save-msg" class="hidden text-xs"></span>
         {% endif %}
         <span id="solve-progress" class="hidden text-xs font-medium text-emerald-600"></span>
+        {# Check puzzle (user 2026-12-02): checks every filled answer at once and names
+           the wrong ones — puzzle2.js solveCheckPuzzle. #}
+        <button id="solve-checkall-btn" onclick="solveCheckPuzzle()"
+                class="hidden text-xs px-3 py-1.5 rounded bg-emerald-600 text-white hover:bg-emerald-700 font-medium cursor-pointer">
+            Check puzzle
+        </button>
+        <div id="solve-checkall-msg" class="hidden w-full text-sm font-semibold"></div>
         <button id="grid-toggle"
                 onclick="toggleGrid(this, '/{{ source }}/{{ puzzle_type }}/{{ puzzle_number }}/grid')"
                 class="text-xs px-3 py-1.5 rounded border border-indigo-300 text-indigo-600 hover:bg-indigo-50 font-medium cursor-pointer hidden">

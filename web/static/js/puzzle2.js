@@ -493,6 +493,7 @@ function _enterSolveMode() {
     // Show progress and grid button. With no grid there is nothing to go to,
     // so the grid button stays hidden — everything else is unchanged.
     document.getElementById('solve-progress').classList.remove('hidden');
+    document.getElementById('solve-checkall-btn').classList.remove('hidden');
     if (_cfg.hasGrid) {
         document.getElementById('solve-grid-btn').classList.remove('hidden');
     }
@@ -533,6 +534,8 @@ function _exitSolveMode() {
     });
     // Hide progress and grid button
     document.getElementById('solve-progress').classList.add('hidden');
+    document.getElementById('solve-checkall-btn').classList.add('hidden');
+    document.getElementById('solve-checkall-msg').classList.add('hidden');
     document.getElementById('solve-grid-btn').classList.add('hidden');
     var saveBtn = document.getElementById('solve-save-btn');
     if (saveBtn) saveBtn.classList.add('hidden');
@@ -695,6 +698,75 @@ function solveCheck(input) {
     _updateProgress();
 }
 
+// CHECK PUZZLE (user, 2026-12-02: "we need a button that says check puzzle and it says
+// which answers are wrong"). Checks EVERY filled answer against the clue card's own
+// answer (data-answer, the same source solveCheck reads) — never the saved "correct"
+// flag, because Add to grid saves a typed answer as correct without checking it.
+// REPORT ONLY: it marks each box and names the wrong ones, but changes no saved state,
+// so nothing moves in or out of the grid. A wrong one is fixed with its own Delete/Check.
+function solveCheckPuzzle() {
+    var wrong = [], right = 0, empty = 0, unchecked = 0;
+    document.querySelectorAll('.clue-card:not(.linked-ref) .solve-answer').forEach(function(input) {
+        var card = input.closest('.clue-card');
+        var answer = (card.dataset.answer || '').replace(/\s/g, '').toUpperCase();
+        var guess = input.value.replace(/\s/g, '').toUpperCase();
+        var result = input.parentElement.querySelector('.solve-result');
+        if (!guess) { empty++; return; }
+        if (!answer) { unchecked++; return; }
+        if (guess === answer) {
+            right++;
+            input.classList.remove('border-gray-300', 'border-red-400');
+            input.classList.add('border-green-400', 'bg-green-50');
+            if (result) {
+                result.className = 'solve-result text-xs text-green-600 font-bold';
+                result.textContent = 'Correct!';
+            }
+        } else {
+            wrong.push(input);
+            input.classList.remove('border-gray-300', 'border-green-400', 'bg-green-50',
+                                   'border-indigo-400', 'bg-indigo-50');
+            input.classList.add('border-red-400');
+            if (result) {
+                result.className = 'solve-result text-xs text-red-500 font-bold';
+                result.textContent = 'Wrong';
+            }
+        }
+    });
+
+    var msg = document.getElementById('solve-checkall-msg');
+    msg.classList.remove('hidden');
+    msg.innerHTML = '';
+    if (wrong.length) {
+        msg.className = 'w-full text-sm font-semibold text-red-600';
+        msg.appendChild(document.createTextNode(wrong.length + ' wrong: '));
+        wrong.forEach(function(input, i) {
+            var a = document.createElement('a');
+            a.href = '#';
+            a.className = 'underline cursor-pointer mr-1';
+            a.textContent = input.dataset.label;
+            a.onclick = function(e) {
+                e.preventDefault();
+                input.closest('.clue-card').scrollIntoView({behavior: 'instant', block: 'center'});
+                input.focus();
+            };
+            msg.appendChild(a);
+        });
+    } else {
+        msg.className = 'w-full text-sm font-semibold text-green-700';
+        msg.appendChild(document.createTextNode(right ? 'No wrong answers' : 'Nothing filled in yet'));
+    }
+    var rest = [];
+    if (right) rest.push(right + ' right');
+    if (empty) rest.push(empty + ' not filled in');
+    if (unchecked) rest.push(unchecked + ' can’t be checked');
+    if (rest.length) {
+        var s = document.createElement('span');
+        s.className = 'text-gray-700 font-medium';
+        s.textContent = ' — ' + rest.join(', ');
+        msg.appendChild(s);
+    }
+}
+
 function solveAutoCheck(input) {
     // Auto-check on blur: only if there's text and no result shown yet
     var guess = input.value.replace(/\s/g, '').toUpperCase();
@@ -759,13 +831,32 @@ function _restoreSolveState() {
     });
 }
 
+// "X/Y solved" counts CORRECT answers only (user, 2026-12-02: "Solved should only count
+// the correct answers"). The saved `correct` flag can't be trusted for this — Add to
+// grid sets it on whatever was typed — so each saved answer is compared with its card's
+// own answer (data-answer, as solveCheck does). A "See N" card is solved when its main
+// clue (the card pointing at it with data-linked-id) is. A clue with no stored answer
+// (an unfilled prize) can't be checked, so the flag stands for it.
+function _isRightAnswer(state, card) {
+    var saved = state[card.dataset.clueId];
+    if (!saved || !saved.value) return false;
+    var answer = (card.dataset.answer || '').replace(/\s/g, '').toUpperCase();
+    if (!answer) return !!saved.correct;
+    return saved.value.replace(/\s/g, '').toUpperCase() === answer;
+}
+
 function _updateProgress() {
     var state = JSON.parse(localStorage.getItem(_solveKey) || '{}');
-    var total = document.querySelectorAll('.clue-card').length;
+    var cards = document.querySelectorAll('.clue-card');
+    var total = cards.length;
     var solved = 0;
-    for (var k in state) {
-        if (state[k].correct) solved++;
-    }
+    cards.forEach(function(card) {
+        if (_isRightAnswer(state, card)) { solved++; return; }
+        if (card.classList.contains('linked-ref')) {
+            var main = document.querySelector('.clue-card[data-linked-id="' + card.dataset.clueId + '"]');
+            if (main && _isRightAnswer(state, main)) solved++;
+        }
+    });
     var el = document.getElementById('solve-progress');
     el.textContent = solved + '/' + total + ' solved';
     _trackActiveSolve(solved, total);

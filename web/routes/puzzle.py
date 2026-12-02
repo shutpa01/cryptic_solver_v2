@@ -388,7 +388,7 @@ def puzzle_grid_progress(source, puzzle_type, puzzle_number):
     solved_clue_data = [
         c for c in all_clue_data
         if (str(c["clue_number"]), c["direction"]) in solved_clues
-    ]
+    ] + _own_letters(all_puzzle_clues, solved_ids, user_answers)
 
     # Path 1: JSON — works with partial data
     # Build full solution grid (for reveal-letter feature in solve mode)
@@ -442,6 +442,31 @@ def puzzle_grid_progress(source, puzzle_type, puzzle_number):
             return render_template("partials/grid.html", grid=full_grid_3)
 
     return render_template("partials/grid_error.html")
+
+
+def _own_letters(puzzle_clues, solved_ids, user_answers):
+    """The solver's OWN answers for added clues, as grid entries that override the DB.
+
+    User, 2026-12-02: "If I type the wrong answer, the right answer is put in the
+    puzzle!!" Add to grid places whatever was TYPED (it is not a correctness check —
+    Check is), but grid-progress and crossings used to draw the DB answer for every
+    added clue and the typed letters only when the DB had none. A wrong answer showed
+    up as the right one, and its letters leaked as crossings into other clues.
+
+    Only a typed answer the same length as the DB answer is taken. A spanning answer
+    (BATTLE OF HASTINGS across two grid slots) is typed whole and is longer than either
+    slot's DB answer; those keep the existing split path. Appended AFTER the DB entries,
+    so it wins in build_grid_from_json (later entries overwrite) and in solved_lookup."""
+    out = []
+    for c in puzzle_clues:
+        if c["id"] not in solved_ids:
+            continue
+        db_ans = (c["answer"] or "").replace(" ", "").upper()
+        typed = (user_answers.get(str(c["id"])) or "").replace(" ", "").upper()
+        if db_ans and typed and len(typed) == len(db_ans):
+            out.append({"clue_number": c["clue_number"], "direction": c["direction"],
+                        "answer": typed})
+    return out
 
 
 def _split_spanning_answers(all_clue_data, source, puzzle_number, linked_pairs, clue_by_key, solved_clues):
@@ -563,17 +588,21 @@ def _blank_unsolved(grid, solved_clue_data, all_clue_data):
             is_down = (r + 1 < rows and cells[r + 1][c] is not None and
                        (r == 0 or cells[r - 1][c] is None))
 
+            # The letter written is the solved answer's own (the solver's typed one
+            # where it overrides the DB — see _own_letters), not the stored solution.
             if is_across and (num, "across") in solved_lookup:
                 ans = solved_lookup[(num, "across")]
                 for i, ch in enumerate(ans):
                     if c + i < cols and cells[r][c + i] is not None:
                         solved_cells.add((r, c + i))
+                        cells[r][c + i]["letter"] = ch
 
             if is_down and (num, "down") in solved_lookup:
                 ans = solved_lookup[(num, "down")]
                 for i, ch in enumerate(ans):
                     if r + i < rows and cells[r + i][c] is not None:
                         solved_cells.add((r + i, c))
+                        cells[r + i][c]["letter"] = ch
 
     # Blank all cells NOT in solved_cells
     for r in range(rows):
@@ -650,6 +679,11 @@ def puzzle_crossings(source, puzzle_type, puzzle_number):
                 ans = user_answers.get(str(c["id"]), "")
             if ans:
                 solved_lookup[(str(c["clue_number"]), c["direction"])] = ans.replace(" ", "").upper()
+    # The solver's own letters win over the DB's (see _own_letters): a wrong answer
+    # added to the grid must give its WRONG letters as crossings, not the right ones.
+    own = {(str(o["clue_number"]), o["direction"]): o["answer"]
+           for o in _own_letters(all_clues, solved_ids, user_answers)}
+    solved_lookup.update(own)
 
     # Build the full grid — merge user answers for clues missing DB answers
     all_clue_data = get_puzzle_grid_data(source, puzzle_number)
@@ -703,11 +737,15 @@ def puzzle_crossings(source, puzzle_type, puzzle_number):
                 for i in range(len(ans)):
                     if c + i < cols and cells[r][c + i] is not None:
                         solved_cells.add((r, c + i))
+                        if (num, "across") in own:
+                            full_letters[(r, c + i)] = ans[i]
             if is_down and (num, "down") in solved_lookup:
                 ans = solved_lookup[(num, "down")]
                 for i in range(len(ans)):
                     if r + i < rows and cells[r + i][c] is not None:
                         solved_cells.add((r + i, c))
+                        if (num, "down") in own:
+                            full_letters[(r + i, c)] = ans[i]
 
     # Add revealed cells (from click-to-reveal in grid)
     for (rv_r, rv_c), rv_letter in revealed_cells.items():
