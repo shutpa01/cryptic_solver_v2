@@ -248,15 +248,18 @@
         var sp = document.getElementById('solver-pattern');
         var sa = document.getElementById('solver-anagram');
         var ss = document.getElementById('solver-similar');
+        var sy = document.getElementById('solver-synonym');   // puzzle Tools overlay only
         if (sp) sp.classList.toggle('hidden', tab !== 'pattern');
         if (sa) sa.classList.toggle('hidden', tab !== 'anagram');
         if (ss) ss.classList.toggle('hidden', tab !== 'similar');
+        if (sy) sy.classList.toggle('hidden', tab !== 'synonym');
         var tabs = {
             pattern: 'bg-emerald-100 text-emerald-700',
             anagram: 'bg-violet-100 text-violet-700',
-            similar: 'bg-teal-100 text-teal-700'
+            similar: 'bg-teal-100 text-teal-700',
+            synonym: 'bg-indigo-100 text-indigo-700'
         };
-        ['pattern', 'anagram', 'similar'].forEach(function(t) {
+        ['pattern', 'anagram', 'similar', 'synonym'].forEach(function(t) {
             var el = document.getElementById('tab-' + t);
             if (el) el.className = 'text-xs px-2.5 py-1 rounded font-medium cursor-pointer '
                 + (t === tab ? tabs[t] : 'bg-gray-100 text-gray-500');

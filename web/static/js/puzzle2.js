@@ -70,6 +70,8 @@ function openToolsOverlay(clueId) {
     // Default to anagram tab, clear stale results and tab cache
     document.getElementById('solver-results').innerHTML = '';
     _tabResultsCache = {};
+    var synInput = document.getElementById('synonym-input');
+    if (synInput) synInput.value = '';   // no search carried over from the last clue
     solverTab('anagram');
     overlay.classList.remove('hidden');
 }
@@ -131,18 +133,33 @@ function overlayWordHelp(span) {
 
     // Each tap toggles that one word; the search is every selected word in clue order.
     var phrase = _toggleWordSelection(span, idx, clean, plain, _toolsClueId);
+    // Synonyms tab: its box shows what is being looked up
+    var synInput = document.getElementById('synonym-input');
+    if (synInput && _currentSolverTab === 'synonym') synInput.value = phrase;
     if (!phrase) {
         document.getElementById('solver-results').innerHTML = '';
         return;
     }
+    _overlayLookup(phrase);
+}
 
-    // Word lookup in the overlay results area — include enum so filter button appears
+// Word lookup in the overlay results area — include enum so the filter button appears.
+function _overlayLookup(phrase) {
     var lookupUrl = '/helper/lookup?word=' + encodeURIComponent(phrase) + '&ht=' + _ht;
     if (_toolsClueId) {
         var _luAns = document.querySelector('.solve-answer[data-clue-id="' + _toolsClueId + '"]');
         if (_luAns && _luAns.dataset.enum) lookupUrl += '&enum=' + encodeURIComponent(_luAns.dataset.enum);
     }
     htmx.ajax('GET', lookupUrl, {target: '#solver-results', swap: 'innerHTML'});
+}
+
+// Synonyms tab "Find": look up whatever is typed. A typed search replaces any
+// tapped clue words, so their highlight is cleared.
+function synonymTabSearch() {
+    var phrase = (document.getElementById('synonym-input').value || '').trim();
+    if (!phrase) return;
+    _clearSelection();
+    _overlayLookup(phrase);
 }
 
 function _toolsFillAnswer(word) {

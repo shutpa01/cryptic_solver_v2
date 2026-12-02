@@ -383,6 +383,8 @@
     <div class="flex gap-1 px-4 pt-3 pb-1">
         <button onclick="solverTab('anagram')" id="tab-anagram"
                 class="text-xs px-2.5 py-1 rounded font-medium cursor-pointer bg-violet-100 text-violet-700">Anagram</button>
+        <button onclick="solverTab('synonym')" id="tab-synonym"
+                class="text-xs px-2.5 py-1 rounded font-medium cursor-pointer bg-gray-100 text-gray-500">Synonyms</button>
         <button onclick="solverTab('pattern')" id="tab-pattern"
                 class="text-xs px-2.5 py-1 rounded font-medium cursor-pointer bg-gray-100 text-gray-500">Pattern</button>
         <button onclick="solverTab('similar')" id="tab-similar"
@@ -427,6 +429,19 @@
         {% if g.is_admin %}
         <div id="anagram-accounting" class="mt-2 text-xs font-mono hidden"></div>
         {% endif %}
+    </div>
+    {# Synonyms tab (user 2026-12-02: "in tools there is no synonym tab"). The same
+       lookup a clue-word tap gives on the puzzle page (/helper/lookup, filtered by
+       this clue's enumeration). Tap clue words above, or type any word or phrase. #}
+    <div id="solver-synonym" class="p-4 border-b border-gray-100 hidden">
+        <p class="text-xs text-gray-500 mb-2">Tap words in the clue, or type a word or phrase</p>
+        <form onsubmit="event.preventDefault(); synonymTabSearch();" class="flex gap-2">
+            <input type="text" id="synonym-input"
+                   placeholder="e.g. whizz kid"
+                   class="flex-1 text-sm border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                   autocomplete="off">
+            <button type="submit" class="px-3 py-2 text-sm rounded bg-indigo-600 text-white hover:bg-indigo-700 font-medium cursor-pointer">Find</button>
+        </form>
     </div>
     <div id="solver-similar" class="p-4 border-b border-gray-100 hidden">
         <p class="text-xs text-gray-500">Loading similar clues...</p>
