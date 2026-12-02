@@ -129,33 +129,12 @@ function overlayWordHelp(span) {
         return;
     }
 
-    // If this word is already selected and it's the only one, toggle off
-    if (_selectedWords.length === 1 && _selectedWords[0].idx === idx) {
-        _clearSelection();
+    // Each tap toggles that one word; the search is every selected word in clue order.
+    var phrase = _toggleWordSelection(span, idx, clean, plain, _toolsClueId);
+    if (!phrase) {
         document.getElementById('solver-results').innerHTML = '';
         return;
     }
-
-    // If adjacent to current selection, extend it
-    if (_selectedWords.length > 0) {
-        var minIdx = Math.min.apply(null, _selectedWords.map(function(w) { return w.idx; }));
-        var maxIdx = Math.max.apply(null, _selectedWords.map(function(w) { return w.idx; }));
-        if (idx === minIdx - 1 || idx === maxIdx + 1) {
-            _selectedWords.push({el: span, idx: idx, clean: clean, plain: plain, clueId: _toolsClueId});
-            span.classList.add('bg-indigo-200', 'rounded');
-        } else {
-            _clearSelection();
-            _selectedWords.push({el: span, idx: idx, clean: clean, plain: plain, clueId: _toolsClueId});
-            span.classList.add('bg-indigo-200', 'rounded');
-        }
-    } else {
-        _selectedWords.push({el: span, idx: idx, clean: clean, plain: plain, clueId: _toolsClueId});
-        span.classList.add('bg-indigo-200', 'rounded');
-    }
-
-    // Build the lookup phrase from selected words in order
-    _selectedWords.sort(function(a, b) { return a.idx - b.idx; });
-    var phrase = _selectedWords.map(function(w) { return w.plain || w.clean; }).join(' ');
 
     // Word lookup in the overlay results area — include enum so filter button appears
     var lookupUrl = '/helper/lookup?word=' + encodeURIComponent(phrase) + '&ht=' + _ht;
@@ -342,35 +321,12 @@ function wordHelp(span) {
         _clearSelection();
     }
 
-    // If this word is already selected and it's the only one, toggle off
-    if (_selectedWords.length === 1 && _selectedWords[0].idx === idx) {
-        _clearSelection();
+    // Each tap toggles that one word; the search is every selected word in clue order.
+    var phrase = _toggleWordSelection(span, idx, clean, plain, clueId);
+    if (!phrase) {
         document.getElementById(target).innerHTML = '';
         return;
     }
-
-    // If adjacent to current selection, extend it
-    if (_selectedWords.length > 0) {
-        var minIdx = Math.min.apply(null, _selectedWords.map(function(w) { return w.idx; }));
-        var maxIdx = Math.max.apply(null, _selectedWords.map(function(w) { return w.idx; }));
-        if (idx === minIdx - 1 || idx === maxIdx + 1) {
-            // Extend selection
-            _selectedWords.push({el: span, idx: idx, clean: clean, plain: plain, clueId: clueId});
-            span.classList.add('bg-indigo-200', 'rounded');
-        } else {
-            // Non-adjacent — start fresh
-            _clearSelection();
-            _selectedWords.push({el: span, idx: idx, clean: clean, plain: plain, clueId: clueId});
-            span.classList.add('bg-indigo-200', 'rounded');
-        }
-    } else {
-        _selectedWords.push({el: span, idx: idx, clean: clean, plain: plain, clueId: clueId});
-        span.classList.add('bg-indigo-200', 'rounded');
-    }
-
-    // Build the lookup phrase from selected words in order
-    _selectedWords.sort(function(a, b) { return a.idx - b.idx; });
-    var phrase = _selectedWords.map(function(w) { return w.plain || w.clean; }).join(' ');
 
     // Show inline below the clue
     document.querySelectorAll('[id^="wordhelp-"]').forEach(function(e) {
@@ -383,6 +339,26 @@ function wordHelp(span) {
     var url = '/helper/lookup?word=' + encodeURIComponent(phrase) + '&ht=' + _ht;
     if (enumVal) url += '&enum=' + encodeURIComponent(enumVal);
     htmx.ajax('GET', url, {target: '#' + target, swap: 'innerHTML'});
+}
+// User request 2026-12-02: tap a word -> look it up; tap it again -> it clears;
+// tap another word -> it joins the search; tap each one to clear it. Replaces the
+// old adjacent-only rule, where tapping a word inside a selection or away from it
+// threw the whole selection away and words were hard to unlock.
+// Returns the phrase to look up (selected words in clue order), or '' when none left.
+function _toggleWordSelection(span, idx, clean, plain, clueId) {
+    var at = -1;
+    for (var i = 0; i < _selectedWords.length; i++) {
+        if (_selectedWords[i].idx === idx) { at = i; break; }
+    }
+    if (at >= 0) {
+        _selectedWords[at].el.classList.remove('bg-indigo-200', 'rounded');
+        _selectedWords.splice(at, 1);
+    } else {
+        _selectedWords.push({el: span, idx: idx, clean: clean, plain: plain, clueId: clueId});
+        span.classList.add('bg-indigo-200', 'rounded');
+    }
+    _selectedWords.sort(function(a, b) { return a.idx - b.idx; });
+    return _selectedWords.map(function(w) { return w.plain || w.clean; }).join(' ');
 }
 function _clearSelection() {
     _selectedWords.forEach(function(w) {
