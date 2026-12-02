@@ -459,6 +459,8 @@ function _enterSolveMode() {
     document.querySelectorAll('[id^="hints-"]').forEach(function(el) {
         el.innerHTML = '';
     });
+    // Every hint row starts closed, so every Hints button says "Hints"
+    document.querySelectorAll('.solve-hints-toggle').forEach(function(b) { b.textContent = 'Hints'; });
     // Show solve inputs, hide "See X" ref clues
     document.querySelectorAll('.solve-input').forEach(function(el) {
         el.classList.remove('hidden');
@@ -524,8 +526,18 @@ function _exitSolveMode() {
 function toggleSolveHints(clueId) {
     var row = document.getElementById('explain-' + clueId);
     if (!row) return;
-    var isHidden = row.style.display === 'none';
-    if (isHidden) {
+    _setSolveHintsRow(clueId, row.style.display === 'none');
+}
+
+// One place that opens/closes a clue's hint row in solve mode AND keeps its Hints
+// button saying which way it will go. Insert answer and a correct Check open the row
+// themselves, so a button that always read "Hints" closed them on the first tap —
+// "I used insert answer then delete, now hints don't show" (user, 2026-12-02).
+function _setSolveHintsRow(clueId, show) {
+    var row = document.getElementById('explain-' + clueId);
+    if (!row) return;
+    if (show) {
+        row.classList.remove('solve-hidden');
         row.style.display = '';
     } else {
         row.style.display = 'none';
@@ -533,6 +545,9 @@ function toggleSolveHints(clueId) {
         var hints = document.getElementById('hints-' + clueId);
         if (hints) hints.innerHTML = '';
     }
+    var input = document.querySelector('.solve-answer[data-clue-id="' + clueId + '"]');
+    var btn = input && input.closest('.solve-input').querySelector('.solve-hints-toggle');
+    if (btn) btn.textContent = show ? 'Hide hints' : 'Hints';
 }
 
 function solveCheckOrDelete(btn) {
@@ -648,8 +663,7 @@ function solveCheck(input) {
         var crossEl = input.parentElement.querySelector('.solve-crossing');
         if (crossEl) crossEl.classList.add('hidden');
         // Show hint buttons for this solved clue so user can view explanation
-        var explainEl = document.getElementById('explain-' + clueId);
-        if (explainEl) { explainEl.classList.remove('solve-hidden'); explainEl.style.display = ''; }
+        _setSolveHintsRow(clueId, true);
         _fetchCrossings();
         // Cordelia tip: add to grid
         CordeliaTips.init([
@@ -1010,8 +1024,7 @@ function solveInsertAnswer(btn) {
         // Show this clue's hint row, as solveCheck does on a correct answer — having
         // the answer is the beginning of the job, not the end of it. The explanation
         // is the thing worth having.
-        var explainEl = document.getElementById('explain-' + input.dataset.clueId);
-        if (explainEl) { explainEl.classList.remove('solve-hidden'); explainEl.style.display = ''; }
+        _setSolveHintsRow(input.dataset.clueId, true);
     }
 }
 
