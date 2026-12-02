@@ -529,24 +529,19 @@ def run_youtube(target_date, steps):
     FULLY served puzzles published today, never one already in the ledger, so the
     02:30 catch-up re-running this is a no-op for anything done.
 
-    HELD: a puzzle with a clue on the please-check list. The site can be corrected the
-    next morning; a published video must be deleted and re-uploaded. The user films
-    those from the dashboard after looking."""
+    NO HOLD (user, 2026-12-02). The please-check hold (11-30) held every puzzle with a
+    please-check clue, and nothing ever releases one, so on 12-02 all three videos sat
+    waiting with nothing for the user to fix. User: "the whole idea was for it to go
+    up overnight". Never reintroduce a hold that needs a click to release."""
     log("")
-    log("Step 9: YouTube main videos (public; please-check puzzles held)...")
+    log("Step 9: YouTube main videos (public)...")
     if target_date != date.today().isoformat():
         # youtube_upload films TODAY's puzzles only (its age guard). A catch-up for
         # another date must not film today's instead.
         log(f"  skipped: run is for {target_date}, not today ({date.today()}).")
         return
-    from core import please_check
-    held = sorted(please_check.held_puzzles(target_date))
-    if held:
-        log("  held: " + ", ".join(f"{s} {p}" for s, p in held))
     cmd = [PYTHON_V2, "-u", str(ROOT / "scripts" / "youtube_upload.py"),
            "--privacy", "public", "--sources", "telegraph,times,guardian"]
-    if held:
-        cmd += ["--hold", ",".join(f"{s}:{p}" for s, p in held)]
     ok, last = _run_logged("YouTube", cmd, 5400)
     steps.append(("Step 9 YouTube", ok, "" if ok else last))
 
@@ -621,8 +616,27 @@ def _summary(target_date, steps):
             "WHERE c.publication_date = ? AND c.source IN (%s) "
             "GROUP BY c.source, c.puzzle_number ORDER BY c.source" % ph,
             (target_date, *SERVED_SOURCES)).fetchall()
+        # NOT SERVED (user, 2026-12-01: "I have to search for the missing clues but
+        # that is the entire purpose of it"). Every clue holding a puzzle back, named.
+        # SAME rule as web/serving.puzzle_is_served: a pass, or an INVALID with a
+        # reviewer comment. Anything else keeps the puzzle page and its video waiting.
+        unserved = conn.execute(
+            "SELECT c.source, c.puzzle_number, c.clue_number, c.direction, c.answer, "
+            "  COALESCE(s.status, 'not done') "
+            "FROM clues c LEFT JOIN wfw_solve s ON s.clue_id = c.id "
+            "LEFT JOIN wfw_notes n ON n.clue_id = c.id "
+            "WHERE c.publication_date = ? AND c.source IN (%s) "
+            "  AND NOT (s.status = 'pass' OR (s.status = 'invalid' AND n.note IS NOT NULL "
+            "           AND TRIM(n.note) != '')) "
+            "ORDER BY c.source, c.puzzle_number, c.direction, "
+            "  CAST(c.clue_number AS INTEGER)" % ph,
+            (target_date, *SERVED_SOURCES)).fetchall()
     finally:
         conn.close()
+    held_back = {}
+    for src, pnum, num, direction, ans, status in unserved:
+        held_back.setdefault((src, pnum), []).append(
+            (f"{num}{(direction or '')[:1]}", (ans or "").upper(), status))
 
     puzzle_lines = []
     for src, pnum, n, no_ans, p, pend, inv, cont, fail in rows:
@@ -652,6 +666,14 @@ def _summary(target_date, steps):
             subject = subject[:177] + "..."
     else:
         subject = f"Nightly {label}: ALL {expected} PUZZLES OK"
+    if held_back:
+        # in the subject: e.g. "NOT SERVED Telegraph 31411 (4d)"
+        # (more than 4 open clues → a count; the body lists every one)
+        subject += " - NOT SERVED " + ", ".join(
+            f"{s.title()} {p} ("
+            + (" ".join(c for c, _, _ in cl) if len(cl) <= 4 else f"{len(cl)} clues")
+            + ")"
+            for (s, p), cl in held_back.items())
     if check:
         subject += f" - {len(check)} to check"
 
@@ -659,9 +681,15 @@ def _summary(target_date, steps):
             f"{uk_now().strftime('%H:%M')} UK time.", ""]
     if problems:
         body += ["PROBLEMS", "-" * 40] + [f"  {p}" for p in problems] + [""]
+    if held_back:
+        body += ["NOT SERVED - fix these in /hs (the puzzle page and its video "
+                 "wait for them)", "-" * 40]
+        for (s, p), cl in held_back.items():
+            body.append(f"  {s.title()} {p}:")
+            body += [f"      {c:5} {a:16} {st}" for c, a, st in cl]
+        body.append("")
     if check:
-        body += ["PLEASE CHECK (published - the night could be wrong; "
-                 "these puzzles' videos are held)", "-" * 40]
+        body += ["PLEASE CHECK (published - the night could be wrong)", "-" * 40]
         for cid, e in check:
             body.append(f"  {e['source'].title()} {e['puzzle_number']} {e['clue']} "
                         f"{e['answer']} - {kind_label.get(e['kind'], e['kind'])}")
