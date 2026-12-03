@@ -15,6 +15,9 @@ For each clue of the day's serving puzzles:
      is now a pass, its prose is approved. If Confirm refuses, nothing is ticked and
      the clue stays for the user.
   2. An ENGINE PASS with drafted, unapproved prose -> the prose is approved.
+  3. An ENGINE PENDING (e.g. an &lit acrostic) whose prose is drafted -> exactly the /hs
+     Set-status PASS click (core.wfw_web.set_verdict), then its prose is approved
+     (user, 2026-12-03).
 Left for the user: fails, INVALIDs, pendings with no prose or refused prose, readings
 Confirm refuses, and the prose of the user's own hand solves (solved_by 'manual').
 
@@ -141,6 +144,30 @@ def main():
                 refused.append("%s — %s" % (tag, msg))
                 log("  NOT confirmed %s — %s" % (tag, msg))
 
+        elif status == "pending" and by not in ("", "manual"):
+            # A pending the ENGINE filed (solved_by = the engine, e.g. 'acrostic' for an
+            # &lit acrostic). User 2026-12-03, Telegraph 31413 14a SPAM held the whole
+            # puzzle back: "that is the correct fix" — with a drafted prose, do exactly
+            # the /hs Set-status PASS click (core.wfw_web.set_verdict). Your own hand
+            # solves ('manual', e.g. an &lit you filed pending) stay yours.
+            if not drafted:
+                left.append("%s — pending (%s), %s" % (
+                    tag, by, "prose refused" if prose_refused else "no prose"))
+                continue
+            if args.dry_run:
+                log("  would set PASS + approve prose (engine pending, %s): %s" % (by, tag))
+                continue
+            if wfw_web is None:
+                from core import wfw_web
+            ok, msg = wfw_web.set_verdict(cid, "pass")
+            if ok:
+                prose_store.set_approved(cid, True)
+                confirmed += 1
+                log("  CONFIRMED %s — engine pending (%s): %s" % (tag, by, msg))
+            else:
+                refused.append("%s — %s" % (tag, msg))
+                log("  NOT confirmed %s — %s" % (tag, msg))
+
         elif status == "pass" and by not in ("manual", "prefill"):
             if drafted and not approved:
                 if args.dry_run:
@@ -152,7 +179,7 @@ def main():
         elif status in (None, "fail", "pending"):
             left.append("%s — %s" % (tag, status or "no parse"))
 
-    log("auto-approve %s done: %d prefill readings confirmed, %d engine-pass prose "
+    log("auto-approve %s done: %d pending readings confirmed, %d engine-pass prose "
         "approved, %d refused by Confirm, %d left for you"
         % (scope, confirmed, prose_ticked, len(refused), len(left) + len(refused)))
     for line in refused:

@@ -4881,14 +4881,23 @@ def hsstatus_route():
         return _hs_redirect(only, "INVALID needs a comment — status not changed. Add a "
                                   "reason explaining why the clue can't be solved as written.",
                             back)
+    ok, msg = set_verdict(cid, status, note)
+    return _hs_redirect(only, msg, back)
+
+
+def set_verdict(cid, status, note=""):
+    """The whole of a /hs "Set status" click for a plain verdict (pass / pending / fail /
+    invalid), with no web request. Returns (ok, human message). The /hsstatus route and the
+    overnight auto-approve (scripts/auto_approve.py, for a pending the ENGINE filed — user
+    2026-12-03) both call THIS, so they cannot diverge. Callers check the INVALID comment."""
     # Setting PASS approves every provisional piece first (user rule 2026-09-12: a pass must
     # not carry an unapproved piece). If any cannot be filed, the verdict is left unchanged.
     _approved = []
     if status == "pass":
         _approved, _failed = _approve_stored_provisional(cid)
         if _failed:
-            return _hs_redirect(only, "Not set to PASS — could not approve: %s."
-                                % "; ".join(_failed), back)
+            return False, ("Not set to PASS — could not approve: %s."
+                           % "; ".join(_failed))
     conn = store.connect()
     try:
         if store.load_parse(conn, cid) is None:
@@ -4907,10 +4916,9 @@ def hsstatus_route():
     finally:
         conn.close()
     _capture_signature_review(cid, status)   # log pending-only sig reviews (as /setstatus)
-    return _hs_redirect(only, "Status set to %s (frozen so it sticks).%s"
-                        % (status.upper(),
-                           (" Approved: %s." % "; ".join(_approved)) if _approved else ""),
-                        back)
+    return True, ("Status set to %s (frozen so it sticks).%s"
+                  % (status.upper(),
+                     (" Approved: %s." % "; ".join(_approved)) if _approved else ""))
 
 
 # CLUE TYPES filed from the /hs verdict control.
