@@ -1,6 +1,7 @@
 {# THE Tools pop-up — one copy, shared by every page that offers Tools (2026-12-02).
-   Moved here unchanged from puzzle.html. Rule: nothing users know moves; new tabs
-   go at the END. Uses the including page's context: has_grid, helper_token, g. #}
+   Moved here unchanged from puzzle.html. Rule: nothing users know moves. Tab order
+   Anagram, Pattern, Synonyms (as the menu's Tools page), Similar last.
+   Uses the including page's context: has_grid, helper_token, g. #}
 {# Full-screen tools overlay — replaces floating widget #}
 <div id="tools-overlay" class="hidden fixed inset-0 z-[100] bg-white flex flex-col">
     <div class="flex items-center justify-between px-4 py-3 bg-indigo-600 text-white">
@@ -26,11 +27,12 @@
                 class="text-xs px-2.5 py-1 rounded font-medium cursor-pointer bg-violet-100 text-violet-700">Anagram</button>
         <button onclick="solverTab('pattern')" id="tab-pattern"
                 class="text-xs px-2.5 py-1 rounded font-medium cursor-pointer bg-gray-100 text-gray-500">Pattern</button>
-        <button onclick="solverTab('similar')" id="tab-similar"
-                class="text-xs px-2.5 py-1 rounded font-medium cursor-pointer bg-gray-100 text-gray-500">Similar</button>
-        {# New tabs go at the END so nothing users know moves (user 2026-12-02). #}
+        {# Anagram, Pattern, Synonyms = the order the menu's Tools page has always used
+           (tools.html); Similar is not a menu tool, so it goes LAST (user 2026-12-03). #}
         <button onclick="solverTab('synonym')" id="tab-synonym"
                 class="text-xs px-2.5 py-1 rounded font-medium cursor-pointer bg-gray-100 text-gray-500">Synonyms</button>
+        <button onclick="solverTab('similar')" id="tab-similar"
+                class="text-xs px-2.5 py-1 rounded font-medium cursor-pointer bg-gray-100 text-gray-500">Similar</button>
     </div>
     <div id="solver-pattern" class="p-4 border-b border-gray-100 hidden">
         <form onsubmit="event.preventDefault(); _patternIncludeChanged(true);" class="flex gap-2">
