@@ -334,10 +334,6 @@
         anagramClear();
         var results = document.getElementById('solver-results');
         if (results) results.innerHTML = '';
-        var panel = document.getElementById('helper-panel');
-        var openBtn = document.getElementById('helper-open');
-        if (panel) panel.classList.add('hidden');
-        if (openBtn) openBtn.classList.remove('hidden');
     }
 
     /* --- Anagram chip UI --- */
@@ -519,76 +515,6 @@
         });
     });
 
-    /* --- Ensure solver widget is on screen --- */
-    (function() {
-        var w = document.getElementById('helper-widget');
-        if (!w) return;
-        // After a tick (panel may auto-open), ensure it fits
-        setTimeout(function() {
-            var rect = w.getBoundingClientRect();
-            if (rect.right > window.innerWidth) {
-                w.style.right = '2px';
-                w.style.left = 'auto';
-            }
-            if (rect.left < 0) {
-                w.style.left = '2px';
-                w.style.right = 'auto';
-            }
-        }, 200);
-    })();
-
-    /* --- Draggable solver widget (button + panel) --- */
-    (function() {
-        var widget = document.getElementById('helper-widget');
-        var handle = document.getElementById('helper-drag-handle');
-        var openBtn = document.getElementById('helper-open');
-        if (!widget) return;
-
-        var dragging = false, didDrag = false, startX, startY, origX, origY;
-
-        function onStart(x, y) {
-            dragging = true;
-            didDrag = false;
-            var rect = widget.getBoundingClientRect();
-            startX = x; startY = y;
-            origX = rect.left; origY = rect.top;
-            widget.style.position = 'fixed';
-            widget.style.right = 'auto';
-            widget.style.left = origX + 'px';
-            widget.style.top = origY + 'px';
-        }
-
-        function onMove(x, y) {
-            if (!dragging) return;
-            var dx = x - startX, dy = y - startY;
-            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) didDrag = true;
-            var newX = Math.max(0, Math.min(origX + dx, window.innerWidth - widget.offsetWidth));
-            var newY = Math.max(0, Math.min(origY + dy, window.innerHeight - 40));
-            widget.style.left = newX + 'px';
-            widget.style.top = newY + 'px';
-        }
-
-        function onEnd() { dragging = false; }
-
-        // Drag from the handle bar (when panel is open)
-        if (handle) {
-            handle.addEventListener('mousedown', function(e) { e.preventDefault(); onStart(e.clientX, e.clientY); });
-            handle.addEventListener('touchstart', function(e) { onStart(e.touches[0].clientX, e.touches[0].clientY); }, {passive: true});
-        }
-
-        // Drag from the button — desktop only (on mobile, touch triggers
-        // drag which fights with keyboard viewport changes and moves the button off-screen)
-        if (openBtn && window.innerWidth >= 640) {
-            openBtn.addEventListener('mousedown', function(e) { onStart(e.clientX, e.clientY); });
-            // Prevent click (open panel) if we actually dragged
-            openBtn.addEventListener('click', function(e) { if (didDrag) e.stopImmediatePropagation(); }, true);
-        }
-
-        document.addEventListener('mousemove', function(e) { onMove(e.clientX, e.clientY); });
-        document.addEventListener('mouseup', onEnd);
-        document.addEventListener('touchmove', function(e) { if (dragging) { e.preventDefault(); onMove(e.touches[0].clientX, e.touches[0].clientY); } }, {passive: false});
-        document.addEventListener('touchend', onEnd);
-    })();
     </script>
 
     <!-- Cordelia's contextual tips -->
@@ -876,21 +802,6 @@
                 '<div class="solver-tip-text">' + tip.text + '</div>' +
                 '<span class="solver-tip-dismiss" onclick="this.closest(\'.solver-tip\').remove();CordeliaTips._dismissed[\'' + tip.id + '\']=true;CordeliaTips._silence()">&times;</span>' +
             '</div>';
-    }
-
-    // Hook into panel open
-    var _origHelperOpen = document.getElementById('helper-open');
-    if (_origHelperOpen) {
-        var _origOnclick = _origHelperOpen.onclick;
-        _origHelperOpen.onclick = function() {
-            _origOnclick.call(this);
-            // Close any floating Cordelia tip — the panel tips take over
-            CordeliaTips._remove();
-            // Show tip for whichever tab is active
-            var activeTab = document.getElementById('solver-pattern').classList.contains('hidden') ?
-                (document.getElementById('solver-anagram').classList.contains('hidden') ? 'similar' : 'anagram') : 'pattern';
-            _showSolverTip(activeTab);
-        };
     }
 
     // Hook into tab switching

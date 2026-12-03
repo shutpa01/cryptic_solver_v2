@@ -281,13 +281,6 @@ function closeAllPanels(except) {
     if (except !== 'hints') {
         hideAllHints();
     }
-    // Close solver panel (only exists on non-overlay pages)
-    if (except !== 'solver') {
-        var panel = document.getElementById('helper-panel');
-        if (panel) panel.classList.add('hidden');
-        var openBtn = document.getElementById('helper-open');
-        if (openBtn) openBtn.classList.remove('hidden');
-    }
     // Close grid (but never in solve mode — grid persists)
     if (except !== 'grid' && !_solveMode) {
         var gridArea = document.getElementById('grid-area');
@@ -301,10 +294,8 @@ function closeAllPanels(except) {
 // _selectedWords, _toggleWordSelection, _clearSelection: static/js/word_select.js
 function _isAnagramMode() {
     var overlay = document.getElementById('tools-overlay');
-    var panel = document.getElementById('helper-panel');
     var tab = document.getElementById('solver-anagram');
-    var containerOpen = (overlay && !overlay.classList.contains('hidden')) ||
-                        (panel && !panel.classList.contains('hidden'));
+    var containerOpen = overlay && !overlay.classList.contains('hidden');
     return containerOpen && tab && !tab.classList.contains('hidden');
 }
 function wordHelp(span) {
@@ -323,14 +314,6 @@ function wordHelp(span) {
         _lastFocusedClueId = clueId;
         anagramFromWord(clean);
         return;
-    }
-
-    // Close solver panel when word help opens (only exists on non-overlay pages)
-    var panel = document.getElementById('helper-panel');
-    if (panel && !panel.classList.contains('hidden')) {
-        panel.classList.add('hidden');
-        var openBtn = document.getElementById('helper-open');
-        if (openBtn) openBtn.classList.remove('hidden');
     }
 
     // If clicking in a different clue, start fresh
@@ -1333,18 +1316,13 @@ function patternFromCrossing(el, crossingStr) {
     var enumInput = document.getElementById('pattern-enum');
     if (enumInput && enumVal) enumInput.value = enumVal;
     if (typeof _updatePatternEnumToggle === 'function') _updatePatternEnumToggle(enumVal);
-    // Open tools overlay or floating panel with pattern tab
+    // Open the tools overlay with the pattern tab
     var overlay = document.getElementById('tools-overlay');
     if (overlay && _solveMode) {
         var solveRow = el ? el.closest('.solve-input') : null;
         var ansInput = solveRow ? solveRow.querySelector('.solve-answer') : null;
         var clueId = ansInput ? ansInput.dataset.clueId : null;
         if (clueId && !_toolsClueId) openToolsOverlay(clueId);
-    } else {
-        var panel = document.getElementById('helper-panel');
-        var openBtn = document.getElementById('helper-open');
-        if (panel) panel.classList.remove('hidden');
-        if (openBtn) openBtn.classList.add('hidden');
     }
     solverTab('pattern');
     var patInput = document.getElementById('pattern-input');

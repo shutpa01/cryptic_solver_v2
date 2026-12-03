@@ -419,23 +419,12 @@ function hideHints(id) {
     if (btn) btn.classList.add('hidden');
 }
 // _selectedWords, _toggleWordSelection, _clearSelection: static/js/word_select.js
-function _isAnagramMode() {
-    var panel = document.getElementById('helper-panel');
-    var tab = document.getElementById('solver-anagram');
-    return panel && !panel.classList.contains('hidden') && tab && !tab.classList.contains('hidden');
-}
 function wordHelp(span) {
     var idx = parseInt(span.dataset.idx);
     var clean = span.dataset.clean;
     var plain = span.dataset.plain || clean;   // as written — see web/__init__.py
     var clueId = span.dataset.clue;
     var target = 'wordhelp-' + clueId;
-
-    // If anagram tab is open, send word there instead
-    if (_isAnagramMode()) {
-        anagramFromWord(clean);
-        return;
-    }
 
     if (_selectedWords.length > 0 && _selectedWords[0].clueId !== clueId) {
         _clearSelection();
