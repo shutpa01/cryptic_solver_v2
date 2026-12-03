@@ -153,20 +153,7 @@ function pickResultClick(word) {
     checkPuzzleMatch(word.replace(/\s/g, ''));
 }
 
-function wordInfoToggle(icon, word) {
-    var display = document.getElementById('word-info-display');
-    if (!display) return;
-    if (display.getAttribute('data-word') === word && !display.classList.contains('hidden')) {
-        display.classList.add('hidden');
-        return;
-    }
-    display.classList.remove('hidden');
-    display.setAttribute('data-word', word);
-    display.innerHTML = '<span class="text-gray-400">Looking up ' + word + '...</span>';
-    fetch('/helper/word-info?word=' + encodeURIComponent(word) + '&ht=' + _ht)
-        .then(function(r) { return r.text(); })
-        .then(function(text) { display.innerHTML = '<strong>' + word + '</strong>: ' + text; });
-}
+// wordInfoToggle: the shared one in base.html
 
 var _anagramTimer = null;
 document.getElementById('anagram-input').addEventListener('keydown', function(e) {
