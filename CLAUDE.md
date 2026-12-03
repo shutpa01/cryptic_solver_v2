@@ -35,7 +35,7 @@ new product. **The live implementation is the specification.**
 
 Before changing, explaining or defending ANY widget behaviour, read the live
 path and cite it: `web/templates/puzzle.html`, `web/static/js/puzzle2.js`
-(and `puzzle.js`), `web/routes/helper.py`.
+(word taps: `web/static/js/word_select.js`), `web/routes/helper.py`.
 
 - Never answer "what is this feature for?" from `publisher/`'s own code, from a
   memory file, or from a design summary. Those are second-hand and have been
