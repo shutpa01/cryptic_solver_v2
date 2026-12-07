@@ -573,6 +573,34 @@ def main(argv=None):
 
     got = parse_reply(ask(PROMPT_HEAD + body))
     print("%d clue(s) came back." % len(got))
+
+    # ONE RETRY for a draft verify() refused (user, 2026-12-07). Times 29719 10a EDITOR
+    # was refused for an aside — "as in EU for European Union" — the record has no EU,
+    # and with no prose the clue went SILENT in that morning's public video. Most
+    # refusals are one stray flourish like that, so the refused clues are asked again,
+    # once, each with the reason it was refused. verify() is unchanged and judges the
+    # second draft exactly as it judged the first; a second refusal is filed as before.
+    first_refused = {}
+    for cid, ans, clue, parse in todo:
+        pair = got.get(str(cid))
+        if pair and not pair[0].strip().upper().startswith("INSUFFICIENT"):
+            ok, why = verify(pair[0] + " " + pair[1], parse, clue, ans)
+            if not ok:
+                first_refused[cid] = why
+    if first_refused:
+        print("%d draft(s) refused — asking once more with the reason:" % len(first_refused))
+        retry_body = "\n\n".join(
+            "===%s\n%s\nYOUR PREVIOUS DRAFT WAS REFUSED: %s. Write it again using only "
+            "what the facts above hold; add no examples, abbreviations or asides that "
+            "are not in them." % (cid, b, first_refused[cid])
+            for (cid, _a, _c, _p), b in zip(todo, blocks) if cid in first_refused)
+        again = parse_reply(ask(PROMPT_HEAD + retry_body))
+        for cid, why in first_refused.items():
+            print("  %-10s first refused: %s — %s" % (cid, why,
+                  "redrafted" if str(cid) in again else "no second draft returned"))
+            if str(cid) in again:
+                got[str(cid)] = again[str(cid)]
+
     filed, refusals = 0, []
     for cid, ans, clue, parse in todo:
         pair = got.get(str(cid))
@@ -588,6 +616,9 @@ def main(argv=None):
             continue
         ok, why = verify(sentence + " " + gloss, parse, clue, ans)
         if not ok:
+            if cid in first_refused:
+                why = "%s (and on retry: %s)" % (first_refused[cid], why) \
+                    if why != first_refused[cid] else "%s (again on retry)" % why
             refusals.append((cid, why, sentence))
             # FILED, not just printed. Otherwise the clue page shows nothing and the
             # refusal — the most useful thing the drafter produces — is buried in a log.

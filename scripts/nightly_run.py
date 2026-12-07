@@ -43,6 +43,7 @@ Usage:
 """
 
 import argparse
+import json
 import os
 import sqlite3
 import subprocess
@@ -659,6 +660,16 @@ def _summary(target_date, steps):
     kind_label = {"cryptic_definition": "cryptic definition",
                   "review_corrected": "corrected by review", "unsure": "prefill unsure"}
 
+    # VIDEO WAITING (user, 2026-12-07): youtube_upload will not film a puzzle with a
+    # clue that has no approved prose — it would be SILENT in the video, and Times
+    # 29719 went up that way on 12-07. Each such puzzle is in logs/youtube_waiting.json
+    # and uploads by itself on the next run once the prose is there. Named here, every
+    # clue, so the morning fix is obvious (written by scripts/youtube_upload.py).
+    try:
+        waiting = json.loads((LOG_DIR / "youtube_waiting.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        waiting = {}
+
     label = day.strftime("%a %d %b")
     if problems:
         subject = f"Nightly {label}: PROBLEM - " + "; ".join(problems)
@@ -674,6 +685,14 @@ def _summary(target_date, steps):
             + (" ".join(c for c, _, _ in cl) if len(cl) <= 4 else f"{len(cl)} clues")
             + ")"
             for (s, p), cl in held_back.items())
+    if waiting:
+        subject += " - VIDEO WAITING " + ", ".join(
+            f"{e.get('source', '').title()} {e.get('number')} ("
+            + (" ".join((g.get('label') or '').replace(' Across', 'a').replace(' Down', 'd')
+                        for g in e.get('gaps', []))
+               if len(e.get('gaps', [])) <= 4 else f"{len(e.get('gaps', []))} clues")
+            + ")"
+            for e in waiting.values())
     if check:
         subject += f" - {len(check)} to check"
 
@@ -687,6 +706,17 @@ def _summary(target_date, steps):
         for (s, p), cl in held_back.items():
             body.append(f"  {s.title()} {p}:")
             body += [f"      {c:5} {a:16} {st}" for c, a, st in cl]
+        body.append("")
+    if waiting:
+        body += ["VIDEO NOT POSTED - these clues have no approved prose and would be "
+                 "silent. Write or approve the prose in /hs; the video then uploads by "
+                 "itself on the next run (or the dashboard YouTube button).", "-" * 40]
+        for e in waiting.values():
+            body.append(f"  {e.get('source', '').title()} {e.get('number')} "
+                        f"(waiting since {(e.get('first_seen') or '')[:16]}):")
+            for g in e.get("gaps", []):
+                body.append(f"      {g.get('label', ''):10} {g.get('clue_text', '')}")
+                body.append(f"      {'':10} {g.get('reason', '')}")
         body.append("")
     if check:
         body += ["PLEASE CHECK (published - the night could be wrong)", "-" * 40]

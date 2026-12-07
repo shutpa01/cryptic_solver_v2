@@ -147,6 +147,116 @@ def record(conn, source, number, video_id, title, privacy):
     conn.commit()
 
 
+# --- every clue must speak (user, 2026-12-07) ----------------------------------------
+#
+# Times 29719 went up PUBLIC on 2026-12-07 with 10a EDITOR silent: its prose had been
+# refused ("invents EU") and the assembler, by design, holds a clue with no approved
+# prose on screen with no voice. The please-check hold had been removed on 12-02
+# (7c5b5303) and nothing replaced it. User: posting an incomplete video is "the most
+# serious violation". So a puzzle with ANY clue lacking approved prose is not built
+# and not uploaded. It is NOT a hold that waits for a click (user, 12-02: "the whole
+# idea was for it to go up overnight"): the puzzle goes on WAITING_FILE and every
+# later run tries it first, whatever its age, and uploads it the moment the prose is
+# there — the nightly, or the dashboard YouTube button after a morning fix on /hs.
+# The nightly email reads WAITING_FILE and names each gap.
+
+WAITING_FILE = ROOT / "logs" / "youtube_waiting.json"
+WAITING_DAYS = 7         # tried every run for a week, then left to --puzzle by hand
+
+
+def prose_gaps(cap_dir):
+    """[{label, clue_id, enumeration, reason}] for every filmed clue that would be
+    SILENT. The test is the narration's own (`narrate_prose.clue_text_for`), applied
+    to the frames the capture just took, so it is exactly the set the video holds."""
+    from core import prose_store
+    from scripts.narrate_prose import clue_text_for
+    man = json.loads((cap_dir / "manifest.json").read_text())
+    data = prose_store.load()
+    gaps = []
+    for f in man["frames"]:
+        text, why = clue_text_for(f, None, data)
+        if text:
+            continue
+        rec = prose_store.get(f["clue_id"], data) or {}
+        if rec.get("refused"):
+            why = "prose refused: %s" % rec["refused"]
+        gaps.append({"label": f.get("label") or "", "clue_id": f["clue_id"],
+                     "clue_text": f.get("clue_text") or "", "reason": why})
+    return gaps
+
+
+def prose_newer_than(cap_dir, video):
+    """True when any filmed clue's prose changed after `video` was encoded — the file
+    may hold an old silence or old words, so it must be rebuilt, not uploaded."""
+    from core import prose_store
+    from datetime import datetime
+    man = json.loads((cap_dir / "manifest.json").read_text())
+    ids = [int(f["clue_id"]) for f in man["frames"]]
+    if not ids:
+        return False
+    with prose_store._conn() as c:
+        stamps = [r[0] for r in c.execute(
+            "SELECT updated_at FROM clue_prose WHERE clue_id IN (%s)"
+            % ",".join("?" * len(ids)), ids)]
+    built = datetime.fromtimestamp(video.stat().st_mtime)
+    for stamp in stamps:
+        stamp = stamp or ""
+        try:
+            if datetime.strptime(stamp[:19], "%Y-%m-%d %H:%M:%S") > built:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def waiting_load():
+    try:
+        return json.loads(WAITING_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def waiting_save(w):
+    WAITING_FILE.parent.mkdir(parents=True, exist_ok=True)
+    WAITING_FILE.write_text(json.dumps(w, indent=1, sort_keys=True), encoding="utf-8")
+
+
+def waiting_put(source, puzzle, gaps):
+    from datetime import datetime
+    w = waiting_load()
+    key = "%s:%s" % (source, puzzle["number"])
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    entry = w.get(key) or {"first_seen": now}
+    entry.update({"source": source, "number": str(puzzle["number"]),
+                  "pub": puzzle.get("pub"), "type_slug": puzzle.get("type_slug"),
+                  "type_label": puzzle.get("type_label"), "last_checked": now,
+                  "gaps": gaps})
+    w[key] = entry
+    waiting_save(w)
+
+
+def waiting_drop(source, number):
+    w = waiting_load()
+    if w.pop("%s:%s" % (source, number), None) is not None:
+        waiting_save(w)
+
+
+def waiting_next(source, done):
+    """The oldest waiting puzzle of `source` not already done this run, or None.
+    Entries older than WAITING_DAYS stay in the file (the email keeps naming them)
+    but are no longer filmed automatically."""
+    from datetime import datetime, timedelta
+    cutoff = (datetime.now() - timedelta(days=WAITING_DAYS)).strftime("%Y-%m-%d")
+    for key, e in sorted(waiting_load().items(), key=lambda kv: kv[1].get("first_seen", "")):
+        if e.get("source") != source or (source, e.get("number")) in done:
+            continue
+        if (e.get("first_seen") or "")[:10] < cutoff:
+            continue
+        return {"number": e["number"], "pub": e.get("pub"),
+                "type_slug": e.get("type_slug"), "type_label": e.get("type_label")}
+    return None
+
+
 # --- what to upload -----------------------------------------------------------------
 
 def next_puzzle(source, done, max_age_days):
@@ -233,16 +343,24 @@ def build_video(source, number, narrate=True):
     publishing, so this defaults OFF and --narrate is a deliberate opt-in, not a
     default with an escape hatch. The spoken INTRO over the title card is
     untouched: it predates the prose work and is not what was withdrawn.
+
+    Returns the prose gaps (see prose_gaps). Non-empty means NOTHING WAS ASSEMBLED:
+    the pages were filmed, a clue would be silent, and no video was made.
     """
     py = sys.executable
     assemble = ["--source", source, "--puzzle", number] + (["--narrate"] if narrate else [])
     for script, extra in (("youtube_capture.py", ["--source", source, "--puzzle", number]),
                           ("youtube_assemble.py", assemble)):
+        if script == "youtube_assemble.py" and narrate:
+            gaps = prose_gaps(OUT_ROOT / ("%s-%s" % (source, number)))
+            if gaps:
+                return gaps
         print("--- %s ---" % script)
         r = subprocess.run([py, str(ROOT / "scripts" / script)] + extra,
                            cwd=str(ROOT), text=True, encoding="utf-8", errors="replace")
         if r.returncode != 0:
             sys.exit("%s failed (exit %d)" % (script, r.returncode))
+    return []
 
 
 # --- title and description ----------------------------------------------------------
@@ -556,7 +674,8 @@ def run_source(args):
         except Exception as e:
             print("%s FAILED: %s" % (args.source, e))
             return 1
-        if args._outcome not in ("uploaded", "dry"):
+        # "gap": that puzzle waits for prose; the paper may still have another.
+        if args._outcome not in ("uploaded", "dry", "gap"):
             return rc
     if args.puzzle:
         return rc
@@ -568,6 +687,11 @@ def run_source(args):
 
 def run_one(args):
     conn = ledger()
+    # A waiting puzzle uploaded some other way (--force by hand) is no longer waiting.
+    _waiting = waiting_load()
+    for src, num in already_done(conn):
+        if src == args.source and "%s:%s" % (src, num) in _waiting:
+            waiting_drop(src, num)
     # _skip holds what a dry run has already described this sweep — the ledger
     # cannot, because a dry run records nothing. Without it a dry sweep would
     # name the same puzzle until the cap.
@@ -595,10 +719,17 @@ def run_one(args):
         puzzle = {"number": args.puzzle, "pub": row["pub"] if row else None,
                   "type_slug": slug, "type_label": label}
     else:
+        # A puzzle that waited for prose comes FIRST and ignores the age guard: it
+        # was today's when it was first tried, and the guard must not strand it.
+        puzzle = waiting_next(args.source, done)
+        if puzzle is not None:
+            print("%s %s was waiting for prose — trying it again."
+                  % (args.source, puzzle["number"]))
         # None, not 0 — 0 now means "today only", so --backfill must pass None to
         # lift the guard. Passing 0 here was the old bug in miniature.
-        puzzle = next_puzzle(args.source, done,
-                             None if args.backfill else args.max_age_days)
+        else:
+            puzzle = next_puzzle(args.source, done,
+                                 None if args.backfill else args.max_age_days)
         if puzzle is None:
             print("Nothing to upload for %s." % args.source)
             args._outcome = "nothing"
@@ -634,8 +765,26 @@ def run_one(args):
     chapters_file = cap_dir / "chapters.txt"
     built = (video.exists() and chapters_file.exists()
              and chapters_file.stat().st_mtime >= video.stat().st_mtime)
+    # A video encoded before its prose changed may hold an old silence or old words.
+    if built and args.narrate and (cap_dir / "manifest.json").exists() \
+            and prose_newer_than(cap_dir, video):
+        print("prose changed since video.mp4 was built — rebuilding.")
+        built = False
     if args.build or not built:
-        build_video(args.source, puzzle["number"], narrate=args.narrate)
+        gaps = build_video(args.source, puzzle["number"], narrate=args.narrate)
+    else:
+        gaps = prose_gaps(cap_dir) if args.narrate else []
+    if gaps:
+        print("\n%s #%s NOT FILMED — %d clue(s) have no approved prose and would be "
+              "SILENT:" % (args.source, puzzle["number"], len(gaps)))
+        for g in gaps:
+            print("  %-10s %s  (%s)" % (g["label"], g["clue_text"], g["reason"]))
+        if not args.dry_run:
+            waiting_put(args.source, puzzle, gaps)
+            print("Waiting: it uploads on the next run once every clue has prose.")
+        args._outcome = "gap"
+        args._skip.add(key)
+        return 0
     if not video.exists():
         sys.exit("No video at %s" % video)
 
@@ -679,6 +828,7 @@ def run_one(args):
 
     vid = resp.get("id")
     record(conn, args.source, puzzle["number"], vid, title, args.privacy)
+    waiting_drop(args.source, puzzle["number"])
     print("\nuploaded: https://www.youtube.com/watch?v=%s  (%s)" % (vid, args.privacy))
     print("recorded in ledger — this puzzle will not be uploaded again.")
     # The local copy has no further use once YouTube has it and the ledger says so
