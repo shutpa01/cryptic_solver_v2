@@ -444,6 +444,10 @@ def set_note(conn, clue_id, note):
                      "ON CONFLICT(clue_id) DO UPDATE SET note = excluded.note",
                      (clue_id, note))
     conn.commit()
+    # An INVALID is served only once it has a comment, so a comment saved AFTER the
+    # verdict changes whether a "See N" stub may pass (guardian 30184 29a ONESMIND,
+    # 2026-12-08: stub stuck at 'continuation', puzzle unserved).
+    _sync_stubs(conn, clue_id)
 
 
 def get_note(conn, clue_id):
