@@ -168,6 +168,9 @@ function _toolsFillAnswer(word) {
     // the puzzle page to hunt for the clue. (user request 2026-07-18: add to grid in tools, so
     // an inexact scroll position on return no longer matters.)
     if (!_toolsClueId) return;
+    // Hyphens/apostrophes never go in a tile: drop them so CO-ORDINATE lands as COORDINATE
+    // (user 2026-12-07, Telegraph 31416 12a). Spaces stay, they are only display.
+    word = String(word || '').replace(/[^A-Za-z ]/g, '');
     var input = document.querySelector('.solve-answer[data-clue-id="' + _toolsClueId + '"]');
     if (input) {
         input.value = word;
@@ -191,7 +194,7 @@ function _toolsFillAnswer(word) {
 
 function toolsOverlayCheck() {
     var overlayAnswer = document.getElementById('tools-overlay-answer');
-    var guess = overlayAnswer.value.replace(/\s/g, '').toUpperCase();
+    var guess = overlayAnswer.value.replace(/[^A-Za-z]/g, '').toUpperCase();
     if (!guess || !_toolsClueId) return;
 
     // Sync to clue list
@@ -203,7 +206,7 @@ function toolsOverlayCheck() {
 
     // Show result in overlay too
     var card = input ? input.closest('.clue-card') : null;
-    var answer = card ? (card.dataset.answer || '').replace(/\s/g, '').toUpperCase() : '';
+    var answer = card ? (card.dataset.answer || '').replace(/[^A-Za-z]/g, '').toUpperCase() : '';
     var result = document.getElementById('tools-overlay-result');
     if (!answer) {
         result.className = 'text-xs text-amber-600';
@@ -408,7 +411,7 @@ function _prefillDbAnswers() {
     var changed = false;
     document.querySelectorAll('.clue-card').forEach(function(card) {
         var clueId = card.dataset.clueId;
-        var answer = (card.dataset.answer || '').replace(/\s/g, '').toUpperCase();
+        var answer = (card.dataset.answer || '').replace(/[^A-Za-z]/g, '').toUpperCase();
         if (answer && !state[clueId]) {
             state[clueId] = { value: answer, correct: true };
             changed = true;
@@ -592,8 +595,8 @@ function _makeDeleteBtn(btn) {
 function solveCheck(input) {
     var clueId = input.dataset.clueId;
     var card = input.closest('.clue-card');
-    var answer = (card.dataset.answer || '').replace(/\s/g, '').toUpperCase();
-    var guess = input.value.replace(/\s/g, '').toUpperCase();
+    var answer = (card.dataset.answer || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+    var guess = input.value.replace(/[^A-Za-z]/g, '').toUpperCase();
     var result = input.parentElement.querySelector('.solve-result');
 
     if (!guess) return;
@@ -672,8 +675,8 @@ function solveCheckPuzzle() {
     var wrong = [], right = 0, empty = 0, unchecked = 0;
     document.querySelectorAll('.clue-card:not(.linked-ref) .solve-answer').forEach(function(input) {
         var card = input.closest('.clue-card');
-        var answer = (card.dataset.answer || '').replace(/\s/g, '').toUpperCase();
-        var guess = input.value.replace(/\s/g, '').toUpperCase();
+        var answer = (card.dataset.answer || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+        var guess = input.value.replace(/[^A-Za-z]/g, '').toUpperCase();
         var result = input.parentElement.querySelector('.solve-result');
         if (!guess) { empty++; return; }
         if (!answer) { unchecked++; return; }
@@ -733,7 +736,7 @@ function solveCheckPuzzle() {
 
 function solveAutoCheck(input) {
     // Auto-check on blur: only if there's text and no result shown yet
-    var guess = input.value.replace(/\s/g, '').toUpperCase();
+    var guess = input.value.replace(/[^A-Za-z]/g, '').toUpperCase();
     if (!guess) return;
     if (input.disabled) return;  // already solved
 
@@ -741,7 +744,7 @@ function solveAutoCheck(input) {
     if (result && result.textContent.trim()) return;  // already has feedback
 
     var card = input.closest('.clue-card');
-    var answer = (card.dataset.answer || '').replace(/\s/g, '').toUpperCase();
+    var answer = (card.dataset.answer || '').replace(/[^A-Za-z]/g, '').toUpperCase();
 
     if (!answer) {
         _saveSolveAnswer(input.dataset.clueId, input.value);
@@ -804,9 +807,9 @@ function _restoreSolveState() {
 function _isRightAnswer(state, card) {
     var saved = state[card.dataset.clueId];
     if (!saved || !saved.value) return false;
-    var answer = (card.dataset.answer || '').replace(/\s/g, '').toUpperCase();
+    var answer = (card.dataset.answer || '').replace(/[^A-Za-z]/g, '').toUpperCase();
     if (!answer) return !!saved.correct;
-    return saved.value.replace(/\s/g, '').toUpperCase() === answer;
+    return saved.value.replace(/[^A-Za-z]/g, '').toUpperCase() === answer;
 }
 
 function _updateProgress() {
@@ -909,7 +912,7 @@ function _scrollToClueEl(el, num, otherDir) {
 }
 
 function solveAddToGrid(input) {
-    var guess = input.value.replace(/\s/g, '').toUpperCase();
+    var guess = input.value.replace(/[^A-Za-z]/g, '').toUpperCase();
     if (!guess) return;
     var result = input.parentElement.querySelector('.solve-result');
 
@@ -1046,7 +1049,7 @@ function showSolveGrid() {
     var userAnswers = {};
     for (var k in state) {
         if (state[k].correct && state[k].value) {
-            userAnswers[k] = state[k].value.replace(/\s/g, '').toUpperCase();
+            userAnswers[k] = state[k].value.replace(/[^A-Za-z]/g, '').toUpperCase();
         }
     }
     var url = _puzzleUrl('grid-progress') + '?solved=' + solvedIds.join(',')
@@ -1073,7 +1076,7 @@ function _checkCrossingConflict(input, guess) {
     var pattern = input.getAttribute('data-crossing') || '';
     if (!pattern) return null;
     var patLetters = pattern.replace(/-/g, '');
-    var guessLetters = guess.replace(/\s/g, '').toUpperCase();
+    var guessLetters = guess.replace(/[^A-Za-z]/g, '').toUpperCase();
     for (var i = 0; i < patLetters.length && i < guessLetters.length; i++) {
         if (patLetters[i] !== '_' && patLetters[i] !== guessLetters[i]) {
             return {position: i + 1, expected: patLetters[i]};
@@ -1130,7 +1133,7 @@ function _fetchCrossings() {
     var userAnswers = {};
     for (var k in state) {
         if (state[k].correct && state[k].value) {
-            userAnswers[k] = state[k].value.replace(/\s/g, '').toUpperCase();
+            userAnswers[k] = state[k].value.replace(/[^A-Za-z]/g, '').toUpperCase();
         }
     }
     var url = _puzzleUrl('crossings') + '?solved=' + solvedIds.join(',')
@@ -1337,7 +1340,7 @@ function saveAllToDb() {
     var answers = {};
     for (var k in state) {
         if (state[k].value) {
-            answers[k] = state[k].value.replace(/\s/g, '').toUpperCase();
+            answers[k] = state[k].value.replace(/[^A-Za-z]/g, '').toUpperCase();
         }
     }
     var msg = document.getElementById('save-msg');

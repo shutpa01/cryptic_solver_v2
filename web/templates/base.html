@@ -136,6 +136,8 @@
     {% block helper_widget %}{% endblock %}
     <script>
     function synonymToSolve(word) {
+        // Hyphens/apostrophes never go in a tile (user 2026-12-07, CO-ORDINATE).
+        word = String(word || '').replace(/[^A-Za-z ]/g, '');
         // Tools overlay mode: fill answer and close overlay
         if (typeof _toolsFillAnswer === 'function' && typeof _toolsClueId !== 'undefined' && _toolsClueId) {
             _toolsFillAnswer(word);

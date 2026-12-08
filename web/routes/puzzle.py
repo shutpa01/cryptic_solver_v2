@@ -169,7 +169,7 @@ def puzzle(source, puzzle_type, puzzle_number):
         for c in all_clues_list:
             key = (str(c["clue_number"]), c["direction"])
             if key not in unsolved and c.get("answer"):
-                prefill[str(c["id"])] = {"value": c["answer"].upper().replace(" ", ""), "correct": True}
+                prefill[str(c["id"])] = {"value": _letters(c["answer"]), "correct": True}
         tutorial_prefill = _json.dumps(prefill)
 
     # Check if a grid is available for this puzzle (stored solution or JSON)
@@ -444,6 +444,13 @@ def puzzle_grid_progress(source, puzzle_type, puzzle_number):
     return render_template("partials/grid_error.html")
 
 
+def _letters(text):
+    """An answer as its grid letters: A-Z only, upper case. Hyphens, spaces and
+    apostrophes never occupy a tile (user 2026-12-07, CO-ORDINATE 2-8); web/grid.py
+    already places letters this way, so every comparison here must match it."""
+    return re.sub(r"[^A-Za-z]", "", text or "").upper()
+
+
 def _own_letters(puzzle_clues, solved_ids, user_answers):
     """The solver's OWN answers for added clues, as grid entries that override the DB.
 
@@ -461,8 +468,8 @@ def _own_letters(puzzle_clues, solved_ids, user_answers):
     for c in puzzle_clues:
         if c["id"] not in solved_ids:
             continue
-        db_ans = (c["answer"] or "").replace(" ", "").upper()
-        typed = (user_answers.get(str(c["id"])) or "").replace(" ", "").upper()
+        db_ans = _letters(c["answer"])
+        typed = _letters(user_answers.get(str(c["id"])))
         if db_ans and typed and len(typed) == len(db_ans):
             out.append({"clue_number": c["clue_number"], "direction": c["direction"],
                         "answer": typed})
@@ -520,7 +527,7 @@ def _split_spanning_answers(all_clue_data, source, puzzle_number, linked_pairs, 
 
     # Now split each spanning answer
     for c in spanning:
-        full_answer = c["answer"].replace(" ", "").upper()
+        full_answer = _letters(c["answer"])
         see_id = c["_see_id"]
         main_id = c["_main_id"]
 
@@ -567,7 +574,7 @@ def _blank_unsolved(grid, solved_clue_data, all_clue_data):
     # Build solved answer lookup: {(clue_number, direction): "ANSWER"}
     solved_lookup = {}
     for c in solved_clue_data:
-        ans = (c.get("answer") or "").replace(" ", "").upper()
+        ans = _letters(c.get("answer"))
         if ans:
             solved_lookup[(str(c["clue_number"]), c["direction"])] = ans
 
@@ -678,7 +685,7 @@ def puzzle_crossings(source, puzzle_type, puzzle_number):
             if not ans or ans.strip() == "":
                 ans = user_answers.get(str(c["id"]), "")
             if ans:
-                solved_lookup[(str(c["clue_number"]), c["direction"])] = ans.replace(" ", "").upper()
+                solved_lookup[(str(c["clue_number"]), c["direction"])] = _letters(ans)
     # The solver's own letters win over the DB's (see _own_letters): a wrong answer
     # added to the grid must give its WRONG letters as crossings, not the right ones.
     own = {(str(o["clue_number"]), o["direction"]): o["answer"]
