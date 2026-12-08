@@ -483,20 +483,13 @@ def meanings_expand():
     if not word or not letters:
         abort(400)
 
-    word_lower = _normalize_key(word)
+    # The SAME lookup that built the grouped list this link expands
+    # (_meaning_values, used by lookup() above). The old exact-key SQL here found
+    # far fewer values (0 of 18 for "gardens" at 11 letters), so the click
+    # replaced the row with its bare "(n)" label (user report 2026-12-07).
     db = _get_ref_db()
-    rows = db.execute(
-        """SELECT DISTINCT val FROM (
-               SELECT UPPER(synonym) AS val FROM synonyms_pairs
-               WHERE norm_word = ? AND LENGTH(REPLACE(synonym, ' ', '')) = ?
-               UNION
-               SELECT UPPER(answer) AS val FROM definition_answers_augmented
-               WHERE norm_def = ? AND LENGTH(REPLACE(answer, ' ', '')) = ?
-           ) ORDER BY val LIMIT ?""",
-        (word_lower, letters, word_lower, letters, HELPER_RESULT_CAP),
-    ).fetchall()
-
-    words = [r["val"] for r in rows]
+    words = sorted({v for v in _meaning_values(db, word)
+                    if len(v.replace(" ", "")) == letters})[:HELPER_RESULT_CAP]
     word_spans = []
     for w in words:
         word_spans.append(
