@@ -147,3 +147,7 @@ data/logs_daily.csv
 
 # Cordelia clue audio for the Listen button (core/clue_audio.py) — synced by deploy, not git
 /data/clue_audio/
+
+# Ximenes book (copyright) — only our own summary is tracked
+documents/reference/Ximenes_On_The_Art_Of_The_Crossword.pdf
+documents/reference/Ximenes_On_The_Art_Of_The_Crossword.txt
