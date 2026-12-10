@@ -52,11 +52,23 @@ SUBTYPE_RULE = {
     # subtype, but valued None so `if rule:` in engine_registry.selection_rules skips it and
     # admin_db's backing check does not count it. A label the human can record, nothing more.
     ("selection", "named"):         None,
+    # KEEP-ALL-BUT selections ("75% of Tory" = TOR, "discover magic" = AGI, "heartless
+    # dons" = DS). The piece rule already exists (core.selection.SPAN_RULES remove_*) and
+    # the prefill files the piece with it, but the indicator vocabulary had no matching
+    # sub-type, so the overnight Approve could not file the indicator and the clue stayed
+    # pending — 8 clues held back 11-01..12-10 (user-approved fix, 2026-12-10). The
+    # sub-type now names the SAME rule the piece uses. These are NOT the parts/*_delete
+    # rows (still excluded above): only rows typed selection/remove_* map here.
+    ("selection", "remove_first"):  "remove_first",
+    ("selection", "remove_last"):   "remove_last",
+    ("selection", "remove_outer"):  "remove_outer",
+    ("selection", "remove_middle"): "remove_middle",
 }
 
 # The canonical selection subtypes (the keys of SUBTYPE_RULE under the `selection` type)
 # that the clue-page Add panel offers and the write layer accepts. Order = display order.
-CLUE_PAGE_SUBTYPES = ("first", "last", "outer", "middle", "alternate", "named")
+CLUE_PAGE_SUBTYPES = ("first", "last", "outer", "middle", "alternate", "named",
+                      "remove_first", "remove_last", "remove_outer", "remove_middle")
 
 # Provider set by the wiring: rules_for(text) -> set of selection rules the DB licenses
 # for that word/phrase (inflection-aware). None until wired (find_indicators then empty).

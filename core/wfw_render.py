@@ -498,6 +498,7 @@ _SUBTYPE_DETAIL = {
                   # 2026-11-30 (user: "make the indicators more user friendly") — the
                   # sub-types below reached readers raw ("remove_outer").
                   "remove_outer": "drop the outer letters", "remove_middle": "drop the middle letter(s)",
+                  "remove_first": "drop the first letter", "remove_last": "drop the last letter",
                   "named": "the letters it names"},
     "deletion": {"head": "remove first letter", "tail": "remove last letter",
                  "ends": "remove outer letters", "middle": "remove middle letter",
@@ -716,7 +717,29 @@ def _cand_greedy_right(text, want):
 # the LAST matching letter. "Sister taking seconds to insert subcutaneous injection" = NUN
 # (10092261): injection's N is the SECOND letter, but the final letter is also N, so the
 # card lit injectio[N] (user, 2026-09-17).
-_SELECTION_RULE_SUBS = ("first", "last", "outer", "middle", "alternate", "named")
+# The remove_* (keep-all-but) rules come FIRST: the match below is a substring test, so
+# "selection/remove_last" must not be read as "last" — that lit the LAST letter for "75% of
+# Tory" = TOR (2026-12-10, when remove_* became indicator sub-types).
+_SELECTION_RULE_SUBS = ("remove_first", "remove_last", "remove_outer", "remove_middle",
+                        "first", "last", "outer", "middle", "alternate", "named")
+
+
+def _cand_all_but(text, kind):
+    """KEEP-ALL-BUT candidates, mirroring core.selection.SPAN_RULES remove_*: every letter
+    of the word except the first / last / outer pair / central letter(s)."""
+    a = _alpha_indices(text)
+    n = len(a)
+    if kind == "remove_first":
+        return a[1:] if n >= 2 else []
+    if kind == "remove_last":
+        return a[:-1] if n >= 2 else []
+    if kind == "remove_outer":
+        return a[1:-1] if n >= 3 else []
+    if kind == "remove_middle":
+        if n < 3:
+            return []
+        return a[:n // 2] + a[n // 2 + 1:] if n % 2 else a[:n // 2 - 1] + a[n // 2 + 1:]
+    return []
 
 
 def _atom_pos(atom_ids):
@@ -809,6 +832,10 @@ def _selection_picks(text, value, mechanism, rule=None):
         # records WHICH letters were taken, so a clue naming a late position
         # ("penultimate") would still land early. Recording them on the piece is the fix.
         "named":     [],
+        "remove_first":  [lambda t: _cand_all_but(t, "remove_first")],
+        "remove_last":   [lambda t: _cand_all_but(t, "remove_last")],
+        "remove_outer":  [lambda t: _cand_all_but(t, "remove_outer")],
+        "remove_middle": [lambda t: _cand_all_but(t, "remove_middle")],
     }.get(eff, [
         _cand_initials, _cand_finals,
         lambda t: _cand_alt(t, 0), lambda t: _cand_alt(t, 1),

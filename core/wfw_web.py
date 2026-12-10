@@ -79,6 +79,10 @@ _SUBTYPE_LABELS = {
     ("selection", "middle"):    "middle letter(s) (centrally, heart of)",
     ("selection", "alternate"): "alternate letters (oddly, evenly)",
     ("selection", "named"):     "named letters (second and third, etc.)",
+    ("selection", "remove_first"):  "all but the first letter (headless)",
+    ("selection", "remove_last"):   "all but the last letter (75% of, endless)",
+    ("selection", "remove_outer"):  "all but the outer letters (discover, unwrapped)",
+    ("selection", "remove_middle"): "all but the middle letter(s) (heartless)",
     ("deletion", "head"):    "remove first letter (behead)",
     ("deletion", "tail"):    "remove last letter (curtail)",
     ("deletion", "ends"):    "remove outer letters",
@@ -1662,6 +1666,91 @@ def _indicator_subtype_from_parse(clue_id, base_type):
         if it == "charade_positional":
             return _derive_positional_direction(parse, an)
         return ""
+    return ""
+
+
+def _idx_ints(a):
+    return [int(i) for i in (a.get("idx") or []) if str(i).lstrip("-").isdigit()]
+
+
+def _nearest_piece(assigns, ind_idx, pred):
+    """The assignment satisfying `pred` whose clue words stand closest to the indicator."""
+    best, best_d = None, None
+    for a in assigns:
+        if not pred(a):
+            continue
+        idx = _idx_ints(a)
+        if not idx:
+            continue
+        d = min(abs(i - j) for i in idx for j in ind_idx)
+        if best_d is None or d < best_d:
+            best, best_d = a, d
+    return best
+
+
+def _indicator_subtype_from_assigns(assigns, itype, ind_idx):
+    """The sub-type an indicator of `itype` carries, read off the READING ITSELF — the pieces
+    already say which letters / which way, so nothing is guessed (user 2026-12-10: "we know
+    precisely which subletters it should be"). '' when the reading does not state it.
+
+      selection          -> the nearest selection piece's own rule (first, remove_last, ...);
+                            else a cut piece: letters kept from the front = first, from the
+                            back = last.
+      letter_shift       -> a piece's xf.shift (first_end / last_front); else an adjacent
+                            xf.swap with the 'shifted' letter: it moves left or right.
+      charade_positional -> the piece order (_positional_dir_from_assigns)."""
+    ind_idx = [int(i) for i in (ind_idx or []) if str(i).lstrip("-").isdigit()]
+    if not ind_idx:
+        return ""
+    if itype == "selection":
+        p = _nearest_piece(assigns, ind_idx,
+                           lambda a: a.get("role") == "selection" and a.get("rule"))
+        if p:
+            return str(p["rule"]).strip().lower()
+        p = _nearest_piece(assigns, ind_idx,
+                           lambda a: a.get("cut") and ((a.get("xf") or {}).get("cuts")))
+        if p:
+            val = _raw_letters(p.get("value") or "")
+            cuts = (p.get("xf") or {}).get("cuts") or []
+            if len(cuts) == 1 and val:
+                c = cuts[0]
+                at, n = int(c.get("at", -1)), len(_raw_letters(c.get("letters") or ""))
+                if at > 0 and at + n == len(val):
+                    return "first"          # tail cut off: the front letters are kept
+                if at == 0 and 0 < n < len(val):
+                    return "last"           # head cut off: the back letters are kept
+        return ""
+    if itype == "letter_shift":
+        for a in assigns:
+            sh = ((a.get("xf") or {}).get("shift") or "")
+            if sh in ("first_end", "last_front"):
+                return sh
+        shifted = [_raw_letters(a.get("value") or "") for a in assigns
+                   if a.get("role") == "shifted"]
+        for a in assigns:
+            sw = (a.get("xf") or {}).get("swap")
+            if not isinstance(sw, dict) or len(shifted) != 1 or len(shifted[0]) != 1:
+                continue
+            val = _raw_letters(a.get("value") or "")
+            try:
+                i, j = int(sw.get("i")), int(sw.get("j"))
+            except (TypeError, ValueError):
+                continue
+            if abs(i - j) != 1 or not (0 <= i < len(val) and 0 <= j < len(val)):
+                continue
+            s = shifted[0]
+            if val[j] == s and val[i] != s:
+                return "move_left" if i < j else "move_right"
+            if val[i] == s and val[j] != s:
+                return "move_left" if j < i else "move_right"
+        return ""
+    if itype == "charade_positional":
+        # Only the two-sided case (pieces both sides of the indicator). With every piece on
+        # one side ("After year, ..." / "... as leader") the piece order does NOT say the
+        # direction — the stored sub-type follows the indicator word's sense — and a
+        # piece-order rule agreed with the recorded choice only 25/40 (measured 2026-12-10).
+        # Left for the human.
+        return _positional_dir_from_assigns(assigns, ind_idx)
     return ""
 
 
@@ -7478,10 +7567,16 @@ def approve_all(cid, draft_prose=True):
         conn.close()
     _submap = {}
     try:
-        for _a in _json.loads(_saved or "[]"):
+        _assigns = _json.loads(_saved or "[]")
+        for _a in _assigns:
             if _a.get("role") == "indicator":
                 _it = (_a.get("itype") or "").split(":")[0]
-                _sub = (_a.get("isub") or "").strip()
+                # The recorded isub when there is one; otherwise what the reading's own
+                # pieces state (selection rule, shift direction, piece order). Before
+                # 2026-12-10 a missing isub was left for a human, and the overnight
+                # auto-approve held the whole puzzle back on it.
+                _sub = ((_a.get("isub") or "").strip()
+                        or _indicator_subtype_from_assigns(_assigns, _it, _a.get("idx")))
                 if _it and _sub:
                     _submap[_it] = _sub
     except Exception:

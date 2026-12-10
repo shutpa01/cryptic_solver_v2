@@ -1054,7 +1054,10 @@ def _alpha_idx(t):
 # it a named selection resolves to no rule and falls into the guess-everything order in
 # _sel_cands, where `finals` lights the LAST matching letter — injectio[N] instead of
 # i[N]jection on clue 10092261 (user, 2026-09-17).
-_SEL_RULE_SUBS = ("first", "last", "outer", "middle", "alternate", "named")
+# remove_* FIRST — the match is a substring test, so "selection/remove_last" must not be read
+# as "last" (mirrors core/wfw_render._SELECTION_RULE_SUBS, 2026-12-10).
+_SEL_RULE_SUBS = ("remove_first", "remove_last", "remove_outer", "remove_middle",
+                  "first", "last", "outer", "middle", "alternate", "named")
 
 
 def _sel_rule(indicators, source=None):
@@ -1167,6 +1170,12 @@ def _sel_cands(text, mech, n, rule=None):
         # _sel_fodder_html falls to _greedy_sub left-to-right, which IS that rule. Mirrors
         # core/wfw_render._selection_picks.
         "named": [],
+        # KEEP-ALL-BUT (mirrors core/wfw_render._cand_all_but / core.selection remove_*).
+        "remove_first": [a[1:]] if len(a) >= 2 else [],
+        "remove_last": [a[:-1]] if len(a) >= 2 else [],
+        "remove_outer": [a[1:-1]] if len(a) >= 3 else [],
+        "remove_middle": ([a[:len(a) // 2] + a[len(a) // 2 + 1:]] if len(a) % 2 else
+                          [a[:len(a) // 2 - 1] + a[len(a) // 2 + 1:]]) if len(a) >= 3 else [],
     }
     return by_rule.get(eff, [initials, finals, alt0, alt1, outer, middle])
 

@@ -46,6 +46,7 @@ def file_pending_prefill(clue_id, assignments):
         conn.close()
 
     from core.wfw_web import _build_manual_parse
+    assignments, _sub_missing = _fill_indicator_subtypes(assignments)
     # verify_db=True: the prefill is an AI reading, so a synonym/abbreviation piece the
     # reference DB does not back is filed PROVISIONAL (never trusted, never harvested) and
     # queued for review (queue_provisional, below — this comment claimed the queueing for
@@ -74,7 +75,57 @@ def file_pending_prefill(clue_id, assignments):
         msg += "; queued for review: %s" % "; ".join(queued)
     if unqueueable:
         msg += "; NO queue type (approve in /hs Status): %s" % "; ".join(unqueueable)
+    # Only a QUEUED indicator needs a sub-type to be approved; one the DB already backs does not.
+    _queued_ind = any("indicator" in q for q in queued)
+    if _sub_missing and _queued_ind:
+        msg += ("; SUB-TYPE MISSING — the overnight Approve will refuse this clue and its "
+                "puzzle will not be served unless you set isub: %s" % "; ".join(_sub_missing))
     return {"ok": True, "msg": msg}
+
+
+# Indicator types whose DB row is refused without a valid sub-type (admin_db.add_indicator).
+_LS_SUBS = ("last_front", "first_end", "move_left", "move_right", "named", "cycle")
+_POS_SUBS = ("after", "before", "after_down", "before_down")
+
+
+def _subtype_ok(itype, sub):
+    from core.selection_indicators import SUBTYPE_RULE
+    if itype == "selection":
+        return bool(sub) and ("selection", sub) in SUBTYPE_RULE
+    if itype == "letter_shift":
+        return sub in _LS_SUBS
+    if itype == "charade_positional":
+        return sub in _POS_SUBS
+    return True
+
+
+def _fill_indicator_subtypes(assignments):
+    """Give every selection / letter_shift / positional indicator the sub-type its reading
+    states, when the prefill left it blank (user 2026-12-10: "we know precisely which
+    subletters it should be"). Without it the overnight Approve could not file the indicator,
+    Confirm refused, and the puzzle went unserved — 8 clues 11-01..12-10. The sub-type comes
+    from the pieces themselves (wfw_web._indicator_subtype_from_assigns: the selection
+    piece's rule, the shift/swap record, the piece order); nothing is guessed — when the
+    reading does not say, it stays blank and is reported. A sub-type the prefill DID give is
+    never changed. Returns (new assignments list, ["word idx (type)" still missing])."""
+    from core.wfw_web import _indicator_subtype_from_assigns
+    if not isinstance(assignments, list):
+        return assignments, []
+    out, missing = [], []
+    for a in assignments:
+        if isinstance(a, dict) and a.get("role") == "indicator":
+            it = (a.get("itype") or "").split(":")[0]
+            if it in ("selection", "letter_shift", "charade_positional"):
+                sub = (a.get("isub") or "").strip()
+                if not sub:
+                    sub = _indicator_subtype_from_assigns(assignments, it, a.get("idx"))
+                    if sub:
+                        a = dict(a, isub=sub)
+                if not _subtype_ok(it, (a.get("isub") or "").strip().lower()):
+                    missing.append("idx %s (%s%s)" % (a.get("idx"), it,
+                                   ("/" + a["isub"]) if a.get("isub") else ", no sub-type"))
+        out.append(a)
+    return out, missing
 
 
 def queue_provisional(clue_id, parse):
